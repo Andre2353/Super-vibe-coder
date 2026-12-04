@@ -13,7 +13,7 @@ export function mountHomeShell(
   section.className = 'home-shell';
   section.innerHTML = `
     <section class="home-shell__center" aria-labelledby="game-title">
-      <p class="home-shell__eyebrow">Fase 1 — Fundação &amp; Pipeline de Sprites</p>
+      <p class="home-shell__eyebrow">Fase 2 — Engine 60 Hz, Arenas &amp; Combate Local</p>
       <h1 id="game-title" class="home-shell__title">Super Vibe Coder</h1>
       <p class="home-shell__subtitle">Fantasy Smash Arena</p>
 
@@ -33,9 +33,15 @@ export function mountHomeShell(
       </div>
 
       <p class="home-shell__note">
-        Arquitetura Web Nativa (HTML5, CSS3, TypeScript, Vite &amp; Canvas 2D).
-        O menu principal completo e a engine de combate 60 Hz serão construídos nas próximas fases após a validação visual dos sprites.
+        Engine determinística a 60 Hz com duas arenas procedurais (Bastilha Flutuante e Ponte do Abismo),
+        combate local 1v1, câmera dinâmica e áudio Web Audio API pronta para avaliação em <code>/game-test</code>.
       </p>
+
+      <div class="home-shell__cta-row">
+        <button type="button" class="arcade-btn" data-action="open-game-test">
+          Iniciar Combate Local (/game-test)
+        </button>
+      </div>
     </section>
 
     <footer class="home-shell__footer">
@@ -51,13 +57,21 @@ export function mountHomeShell(
   const spriteCheckBtn = section.querySelector<HTMLButtonElement>(
     '[data-action="open-sprite-check"]'
   );
+  const gameTestBtn = section.querySelector<HTMLButtonElement>(
+    '[data-action="open-game-test"]'
+  );
   const handleOpenSpriteCheck = (): void => {
     navigate('/sprite-check');
   };
+  const handleOpenGameTest = (): void => {
+    navigate('/game-test');
+  };
 
   spriteCheckBtn?.addEventListener('click', handleOpenSpriteCheck);
+  gameTestBtn?.addEventListener('click', handleOpenGameTest);
 
   return () => {
     spriteCheckBtn?.removeEventListener('click', handleOpenSpriteCheck);
+    gameTestBtn?.removeEventListener('click', handleOpenGameTest);
   };
 }
