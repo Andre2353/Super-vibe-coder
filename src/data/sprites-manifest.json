@@ -1,0 +1,1363 @@
+{
+  "version": "1.0.0",
+  "source": "/assets/roster-sheet.jpg",
+  "sourceDimensions": {
+    "width": 824,
+    "height": 1024
+  },
+  "frameWidth": 112,
+  "frameHeight": 112,
+  "portraitSize": 96,
+  "states": [
+    "IDLE",
+    "RUN",
+    "JUMP",
+    "ATTACK",
+    "HURT"
+  ],
+  "grid": {
+    "rows": [
+      0,
+      45,
+      108,
+      170,
+      232,
+      294,
+      356,
+      418,
+      480,
+      541,
+      603,
+      664,
+      724,
+      785,
+      845,
+      906,
+      965,
+      1024
+    ],
+    "columns": [
+      0,
+      127,
+      246,
+      390,
+      534,
+      684,
+      824
+    ]
+  },
+  "fighters": [
+    {
+      "id": "elfo",
+      "name": "Elfo",
+      "spritesheet": "/assets/sprites/elfo.png",
+      "portrait": "/assets/portraits/elfo.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 39,
+            "top": 2,
+            "width": 47,
+            "height": 57
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 49,
+            "top": 5,
+            "width": 55,
+            "height": 54
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 48,
+            "top": 0,
+            "width": 39,
+            "height": 59
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 37,
+            "top": 1,
+            "width": 83,
+            "height": 58
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 36,
+            "top": 3,
+            "width": 56,
+            "height": 56
+          }
+        }
+      }
+    },
+    {
+      "id": "mago",
+      "name": "Mago",
+      "spritesheet": "/assets/sprites/mago.png",
+      "portrait": "/assets/portraits/mago.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 37,
+            "top": 3,
+            "width": 46,
+            "height": 55
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 47,
+            "top": 1,
+            "width": 51,
+            "height": 57
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 45,
+            "top": 0,
+            "width": 49,
+            "height": 58
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 35,
+            "top": 3,
+            "width": 79,
+            "height": 55
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 36,
+            "top": 6,
+            "width": 61,
+            "height": 52
+          }
+        }
+      }
+    },
+    {
+      "id": "demonio",
+      "name": "Demônio",
+      "spritesheet": "/assets/sprites/demonio.png",
+      "portrait": "/assets/portraits/demonio.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 24,
+            "top": 0,
+            "width": 64,
+            "height": 58
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 1,
+            "width": 61,
+            "height": 57
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 21,
+            "top": 0,
+            "width": 93,
+            "height": 58
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 23,
+            "top": 1,
+            "width": 102,
+            "height": 57
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 40,
+            "top": 3,
+            "width": 57,
+            "height": 55
+          }
+        }
+      }
+    },
+    {
+      "id": "barbaro",
+      "name": "Bárbaro",
+      "spritesheet": "/assets/sprites/barbaro.png",
+      "portrait": "/assets/portraits/barbaro.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 33,
+            "top": 1,
+            "width": 62,
+            "height": 57
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 51,
+            "top": 2,
+            "width": 54,
+            "height": 56
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 38,
+            "top": 0,
+            "width": 56,
+            "height": 58
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 36,
+            "top": 3,
+            "width": 55,
+            "height": 55
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 35,
+            "top": 3,
+            "width": 60,
+            "height": 55
+          }
+        }
+      }
+    },
+    {
+      "id": "arqueiro",
+      "name": "Arqueiro",
+      "spritesheet": "/assets/sprites/arqueiro.png",
+      "portrait": "/assets/portraits/arqueiro.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 33,
+            "top": 3,
+            "width": 56,
+            "height": 55
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 56,
+            "top": 7,
+            "width": 46,
+            "height": 51
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 46,
+            "top": 4,
+            "width": 42,
+            "height": 52
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 1,
+            "width": 59,
+            "height": 57
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 43,
+            "top": 5,
+            "width": 49,
+            "height": 53
+          }
+        }
+      }
+    },
+    {
+      "id": "cavalheiro",
+      "name": "Cavalheiro",
+      "spritesheet": "/assets/sprites/cavalheiro.png",
+      "portrait": "/assets/portraits/cavalheiro.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 32,
+            "top": 0,
+            "width": 54,
+            "height": 58
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 52,
+            "top": 2,
+            "width": 52,
+            "height": 56
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 42,
+            "top": 0,
+            "width": 56,
+            "height": 58
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 49,
+            "top": 4,
+            "width": 55,
+            "height": 54
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 34,
+            "top": 6,
+            "width": 60,
+            "height": 52
+          }
+        }
+      }
+    },
+    {
+      "id": "samurai",
+      "name": "Samurai",
+      "spritesheet": "/assets/sprites/samurai.png",
+      "portrait": "/assets/portraits/samurai.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 37,
+            "top": 1,
+            "width": 47,
+            "height": 57
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 43,
+            "top": 10,
+            "width": 55,
+            "height": 48
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 34,
+            "top": 0,
+            "width": 54,
+            "height": 58
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 44,
+            "top": 1,
+            "width": 50,
+            "height": 57
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 32,
+            "top": 0,
+            "width": 62,
+            "height": 58
+          }
+        }
+      }
+    },
+    {
+      "id": "bruxo",
+      "name": "Bruxo",
+      "spritesheet": "/assets/sprites/bruxo.png",
+      "portrait": "/assets/portraits/bruxo.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 30,
+            "top": 1,
+            "width": 53,
+            "height": 56
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 45,
+            "top": 5,
+            "width": 58,
+            "height": 52
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 40,
+            "top": 3,
+            "width": 62,
+            "height": 54
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 46,
+            "top": 0,
+            "width": 52,
+            "height": 57
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 39,
+            "top": 7,
+            "width": 55,
+            "height": 50
+          }
+        }
+      }
+    },
+    {
+      "id": "druida",
+      "name": "Druida",
+      "spritesheet": "/assets/sprites/druida.png",
+      "portrait": "/assets/portraits/druida.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 38,
+            "top": 0,
+            "width": 45,
+            "height": 58
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 46,
+            "top": 2,
+            "width": 52,
+            "height": 56
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 45,
+            "top": 1,
+            "width": 38,
+            "height": 57
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 36,
+            "top": 1,
+            "width": 81,
+            "height": 57
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 40,
+            "top": 4,
+            "width": 53,
+            "height": 54
+          }
+        }
+      }
+    },
+    {
+      "id": "ogro",
+      "name": "Ogro",
+      "spritesheet": "/assets/sprites/ogro.png",
+      "portrait": "/assets/portraits/ogro.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 29,
+            "top": 1,
+            "width": 63,
+            "height": 56
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 48,
+            "top": 2,
+            "width": 71,
+            "height": 55
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 42,
+            "top": 0,
+            "width": 76,
+            "height": 57
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 28,
+            "top": 0,
+            "width": 65,
+            "height": 57
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 8,
+            "width": 57,
+            "height": 49
+          }
+        }
+      }
+    },
+    {
+      "id": "elfo_negro",
+      "name": "Elfo Negro",
+      "spritesheet": "/assets/sprites/elfo_negro.png",
+      "portrait": "/assets/portraits/elfo_negro.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 25,
+            "top": 1,
+            "width": 59,
+            "height": 55
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 47,
+            "top": 7,
+            "width": 48,
+            "height": 49
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 39,
+            "top": 0,
+            "width": 56,
+            "height": 56
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 35,
+            "top": 4,
+            "width": 78,
+            "height": 52
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 35,
+            "top": 6,
+            "width": 62,
+            "height": 50
+          }
+        }
+      }
+    },
+    {
+      "id": "paladino",
+      "name": "Paladino",
+      "spritesheet": "/assets/sprites/paladino.png",
+      "portrait": "/assets/portraits/paladino.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 18,
+            "top": 0,
+            "width": 65,
+            "height": 57
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 46,
+            "top": 5,
+            "width": 56,
+            "height": 52
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 33,
+            "top": 0,
+            "width": 65,
+            "height": 57
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 42,
+            "top": 0,
+            "width": 58,
+            "height": 57
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 34,
+            "top": 3,
+            "width": 65,
+            "height": 54
+          }
+        }
+      }
+    },
+    {
+      "id": "monge",
+      "name": "Monge",
+      "spritesheet": "/assets/sprites/monge.png",
+      "portrait": "/assets/portraits/monge.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 30,
+            "top": 3,
+            "width": 48,
+            "height": 53
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 48,
+            "top": 4,
+            "width": 49,
+            "height": 52
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 1,
+            "width": 53,
+            "height": 55
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 40,
+            "top": 4,
+            "width": 76,
+            "height": 52
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 39,
+            "top": 11,
+            "width": 54,
+            "height": 45
+          }
+        }
+      }
+    },
+    {
+      "id": "assassino",
+      "name": "Assassino",
+      "spritesheet": "/assets/sprites/assassino.png",
+      "portrait": "/assets/portraits/assassino.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 28,
+            "top": 3,
+            "width": 55,
+            "height": 54
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 36,
+            "top": 4,
+            "width": 62,
+            "height": 53
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 40,
+            "top": 0,
+            "width": 56,
+            "height": 57
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 43,
+            "top": 3,
+            "width": 58,
+            "height": 54
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 3,
+            "width": 52,
+            "height": 54
+          }
+        }
+      }
+    },
+    {
+      "id": "necromante",
+      "name": "Necromante",
+      "spritesheet": "/assets/sprites/necromante.png",
+      "portrait": "/assets/portraits/necromante.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 32,
+            "top": 0,
+            "width": 48,
+            "height": 55
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 44,
+            "top": 3,
+            "width": 52,
+            "height": 52
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 0,
+            "width": 52,
+            "height": 55
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 0,
+            "width": 73,
+            "height": 55
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 45,
+            "top": 7,
+            "width": 42,
+            "height": 48
+          }
+        }
+      }
+    },
+    {
+      "id": "valkyrie",
+      "name": "Valkyrie",
+      "spritesheet": "/assets/sprites/valkyrie.png",
+      "portrait": "/assets/portraits/valkyrie.png",
+      "sheetWidth": 560,
+      "sheetHeight": 112,
+      "frameWidth": 112,
+      "frameHeight": 112,
+      "stateCount": 5,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9643
+      },
+      "states": {
+        "IDLE": {
+          "index": 0,
+          "x": 0,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 16,
+            "top": 0,
+            "width": 65,
+            "height": 55
+          }
+        },
+        "RUN": {
+          "index": 1,
+          "x": 112,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 42,
+            "top": 0,
+            "width": 52,
+            "height": 55
+          }
+        },
+        "JUMP": {
+          "index": 2,
+          "x": 224,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 25,
+            "top": 0,
+            "width": 67,
+            "height": 55
+          }
+        },
+        "ATTACK": {
+          "index": 3,
+          "x": 336,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 41,
+            "top": 0,
+            "width": 69,
+            "height": 55
+          }
+        },
+        "HURT": {
+          "index": 4,
+          "x": 448,
+          "y": 0,
+          "width": 112,
+          "height": 112,
+          "sourceBBox": {
+            "left": 36,
+            "top": 1,
+            "width": 63,
+            "height": 54
+          }
+        }
+      }
+    }
+  ]
+}
