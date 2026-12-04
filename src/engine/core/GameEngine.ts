@@ -1,0 +1,298 @@
+import { SELECTABLE_TEST_FIGHTER_IDS } from '../../data/combat-test-fixtures';
+import { AudioEngine } from '../audio/AudioEngine';
+import { ParticleSystem } from '../effects/ParticleSystem';
+import { ScreenShake } from '../effects/ScreenShake';
+import { InputManager } from '../input/InputManager';
+import { Camera } from '../rendering/Camera';
+import { CanvasRenderer } from '../rendering/CanvasRenderer';
+import { DebugRenderer } from '../rendering/DebugRenderer';
+import { SpriteRenderer } from '../rendering/SpriteRenderer';
+import {
+  FIXED_DT,
+  type ArenaDefinition,
+  type GameplayEvent,
+  type MatchHudSnapshot,
+} from '../types';
+import { GameLoop } from './GameLoop';
+import { buildMatchHudSnapshot, stepWorldTick } from './GameState';
+import { World, type WorldConfig } from './World';
+
+export interface GameEngineOptions extends WorldConfig {
+  canvas: HTMLCanvasElement;
+  onHudUpdate?: (snapshot: MatchHudSnapshot) => void;
+}
+
+/**
+ * High-level Canvas 2D Engine facade (Layer B).
+ * Completely decoupled from DOM elements outside its target <canvas>; communicates
+ * with Layer A HTML/CSS exclusively through throttled MatchHudSnapshots.
+ */
+export class GameEngine {
+  public readonly world: World;
+  public readonly audio: AudioEngine;
+
+  private readonly loop: GameLoop;
+  private readonly input: InputManager;
+  private readonly camera: Camera;
+  private readonly renderer: CanvasRenderer;
+  private readonly spriteRenderer: SpriteRenderer;
+  private readonly debugRenderer: DebugRenderer;
+  private readonly particles: ParticleSystem;
+  private readonly screenShake: ScreenShake;
+
+  private readonly onHudUpdate?: (snapshot: MatchHudSnapshot) => void;
+  private debugEnabled = false;
+  private destroyed = false;
+  private lastHudSignature = '';
+  private ticksSinceHudPush = 0;
+
+  constructor(options: GameEngineOptions) {
+    this.world = new World(options);
+    this.audio = new AudioEngine();
+    this.input = new InputManager();
+    this.camera = new Camera();
+    this.renderer = new CanvasRenderer(options.canvas);
+    this.spriteRenderer = new SpriteRenderer();
+    this.debugRenderer = new DebugRenderer();
+    this.particles = new ParticleSystem(this.world.seed ^ 0x10203040);
+    this.screenShake = new ScreenShake(this.world.seed ^ 0x50607080);
+    this.onHudUpdate = options.onHudUpdate;
+
+    this.spriteRenderer.preloadFighters([
+      ...SELECTABLE_TEST_FIGHTER_IDS,
+      this.world.players[0].characterId,
+      this.world.players[1].characterId,
+    ]);
+
+    this.camera.resetToArena(this.world.arena);
+    this.input.setDebugToggleHandler(() => {
+      this.setDebugEnabled(!this.debugEnabled);
+    });
+
+    this.loop = new GameLoop({
+      onFixedUpdate: (dt) => this.handleFixedUpdate(dt),
+      onRender: (alpha, fps) => this.handleRender(alpha, fps),
+    });
+  }
+
+  public start(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.input.attach(window);
+    this.world.phase = 'fighting';
+    this.processWorldEvents();
+    this.loop.start();
+    this.pushHudSnapshot(true);
+  }
+
+  public pause(): void {
+    if (this.destroyed || this.world.phase !== 'fighting') {
+      return;
+    }
+    this.world.phase = 'paused';
+    this.loop.pause();
+    this.input.clearAll();
+    this.pushHudSnapshot(true);
+  }
+
+  public resume(): void {
+    if (this.destroyed || this.world.phase !== 'paused') {
+      return;
+    }
+    this.world.phase = 'fighting';
+    this.loop.resume();
+    this.pushHudSnapshot(true);
+  }
+
+  public stop(): void {
+    this.loop.stop();
+    this.input.detach();
+  }
+
+  public reset(overrides: Partial<WorldConfig> = {}): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.world.reset(overrides);
+    this.spriteRenderer.preloadFighters([
+      this.world.players[0].characterId,
+      this.world.players[1].characterId,
+    ]);
+    this.particles.reset(this.world.seed ^ 0x10203040);
+    this.screenShake.reset(this.world.seed ^ 0x50607080);
+    this.camera.resetToArena(this.world.arena);
+    this.input.clearAll();
+    this.loop.reset();
+    if (this.loop.isPaused()) {
+      this.loop.resume();
+    }
+    this.processWorldEvents();
+    this.pushHudSnapshot(true);
+  }
+
+  public destroy(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+    this.loop.destroy();
+    this.input.setDebugToggleHandler(null);
+    this.input.detach();
+    this.audio.destroy();
+  }
+
+  public setArena(arenaId: ArenaDefinition['id']): void {
+    this.audio.unlock();
+    this.audio.play('select_arena');
+    this.reset({ arenaId });
+  }
+
+  public setMatchConfig(config: Partial<WorldConfig>): void {
+    this.audio.unlock();
+    this.reset(config);
+  }
+
+  public setDebugEnabled(enabled: boolean): void {
+    this.debugEnabled = enabled;
+    this.pushHudSnapshot(true);
+  }
+
+  public isDebugEnabled(): boolean {
+    return this.debugEnabled;
+  }
+
+  public getSnapshot(): MatchHudSnapshot {
+    return buildMatchHudSnapshot(this.world, this.debugEnabled, this.loop.getFps());
+  }
+
+  private handleFixedUpdate(fixedDt: number): void {
+    if (this.world.phase === 'fighting') {
+      const p1Input = this.input.consumePlayerFrame(1);
+      const p2Input = this.input.consumePlayerFrame(2);
+      stepWorldTick(this.world, [p1Input, p2Input], fixedDt);
+      this.processWorldEvents();
+      this.emitRunningEffects();
+    } else {
+      this.input.clearAll();
+    }
+
+    this.particles.stepTick(this.world.arena, FIXED_DT);
+    this.screenShake.stepTick();
+    const shake = this.screenShake.getOffset();
+    this.camera.setOffset(shake.x, shake.y);
+
+    this.ticksSinceHudPush += 1;
+    this.pushHudSnapshot(this.ticksSinceHudPush >= 4);
+  }
+
+  private handleRender(alpha: number, fps: number): void {
+    this.renderer.renderFrame(
+      this.world,
+      this.camera,
+      this.spriteRenderer,
+      this.particles,
+      this.debugRenderer,
+      alpha,
+      fps,
+      this.debugEnabled
+    );
+  }
+
+  private emitRunningEffects(): void {
+    if (this.world.hitstopTicksRemaining > 0) {
+      return;
+    }
+    for (const player of this.world.players) {
+      if (player.currentAction === 'run' && player.stateTicks > 0 && player.stateTicks % 11 === 0) {
+        this.particles.spawnRunDust(player.physics.position, player.physics.facing);
+        this.audio.play('run_step');
+      }
+    }
+  }
+
+  private processWorldEvents(): void {
+    const events = this.world.drainEvents();
+    for (const ev of events) {
+      this.dispatchEventEffects(ev);
+    }
+  }
+
+  private dispatchEventEffects(ev: GameplayEvent): void {
+    switch (ev.type) {
+      case 'match_started':
+        this.audio.play('match_start');
+        break;
+      case 'jump': {
+        const player = this.world.players[ev.playerId - 1]!;
+        this.particles.spawnJumpBurst(ev.position, ev.isDoubleJump, player.profile.accentColor);
+        this.audio.play(ev.isDoubleJump ? 'double_jump' : 'jump');
+        break;
+      }
+      case 'land':
+        if (ev.impactSpeed > 150) {
+          this.particles.spawnLandDust(ev.position, ev.impactSpeed);
+          this.audio.play('landing');
+        }
+        break;
+      case 'dodge': {
+        const player = this.world.players[ev.playerId - 1]!;
+        this.particles.spawnDodgeTrail(ev.position, player.profile.accentColor);
+        this.audio.play('dodge');
+        break;
+      }
+      case 'attack_started': {
+        const player = this.world.players[ev.playerId - 1]!;
+        const heavy = ev.attackId === 'ground_heavy' || ev.attackId === 'air_heavy';
+        this.particles.spawnSlashArc(ev.position, ev.facing, heavy, player.profile.accentColor);
+        if (ev.aerial) {
+          this.audio.play('attack_air');
+        } else {
+          this.audio.play(heavy ? 'attack_heavy' : 'attack_light');
+        }
+        break;
+      }
+      case 'hit_landed': {
+        const heavyHit = ev.launchSpeed >= 480;
+        this.particles.spawnHitSparks(ev.contactPoint, ev.launchSpeed);
+        this.screenShake.trigger(
+          heavyHit ? Math.min(14, ev.launchSpeed * 0.013) : 3.5,
+          heavyHit ? 10 : 5
+        );
+        this.audio.play('hitstop');
+        this.audio.play(heavyHit ? 'hit_heavy' : 'hit_light');
+        break;
+      }
+      case 'ko':
+        this.particles.spawnKoExplosion(ev.position, ev.blastDirection);
+        this.screenShake.trigger(16, 16);
+        this.audio.play('ko_blast');
+        break;
+      case 'respawn':
+        this.audio.play('respawn');
+        break;
+      case 'match_ended':
+        this.audio.play('victory');
+        this.pushHudSnapshot(true);
+        break;
+    }
+  }
+
+  private pushHudSnapshot(forceByCadence: boolean): void {
+    if (!this.onHudUpdate) {
+      return;
+    }
+
+    const p1 = this.world.players[0];
+    const p2 = this.world.players[1];
+    const sig = `${this.world.phase}|${this.world.outcome ?? ''}|${this.world.arena.id}|${this.debugEnabled}|${Math.round(p1.combat.damage)}|${p1.combat.stocks}|${p1.characterId}|${p1.combat.invulnerabilityTicks > 0 ? 1 : 0}|${Math.round(p2.combat.damage)}|${p2.combat.stocks}|${p2.characterId}|${p2.combat.invulnerabilityTicks > 0 ? 1 : 0}`;
+
+    if (sig === this.lastHudSignature && !forceByCadence) {
+      return;
+    }
+
+    this.lastHudSignature = sig;
+    this.ticksSinceHudPush = 0;
+    this.onHudUpdate(this.getSnapshot());
+  }
+}
