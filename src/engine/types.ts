@@ -51,10 +51,77 @@ export interface HurtboxConfig {
   offsetY: number;
 }
 
+export type ProjectileArchetype = 'linear' | 'fan' | 'ballistic' | 'homing' | 'zone';
+
+export type ProjectileShape =
+  | 'arrow'
+  | 'orb'
+  | 'wave'
+  | 'skull'
+  | 'bolt'
+  | 'roots'
+  | 'pillar'
+  | 'dagger'
+  | 'flame'
+  | 'spear';
+
+export type SpecialBehavior =
+  | 'projectile'
+  | 'dash_attack'
+  | 'shield_dash'
+  | 'leap_slam'
+  | 'blink_strike';
+
+export type CpuDifficulty = 'off' | 'easy' | 'medium' | 'hard';
+
+export interface ProjectileSpec {
+  archetype: ProjectileArchetype;
+  shape: ProjectileShape;
+  speed: number;
+  gravity: number;
+  turnRate: number;
+  lifeTicks: number;
+  width: number;
+  height: number;
+  count: number;
+  spreadDeg: number;
+  aimTiltDeg: number;
+  maxActivePerPlayer: number;
+  clashable: boolean;
+  pierce?: boolean;
+  tickInterval?: number;
+  color: string;
+  coreColor: string;
+  sfx: 'bow_shot' | 'arcane_cast' | 'special_burst';
+}
+
+export interface SpecialMoveDefinition {
+  id: string;
+  name: string;
+  behavior: SpecialBehavior;
+  cooldownTicks: number;
+  startupTicks: number;
+  activeTicks: number;
+  recoveryTicks: number;
+  damage: number;
+  baseKB: number;
+  kbScaling: number;
+  launchAngle: number;
+  hitstopTicks: number;
+  hitboxOffset?: Vector2;
+  hitboxSize?: { width: number; height: number };
+  dashSpeedX?: number;
+  dashSpeedY?: number;
+  reflectsProjectiles?: boolean;
+  blinkDistance?: number;
+  projectile?: ProjectileSpec;
+}
+
 export interface FighterCombatProfile {
   characterId: string;
   displayName: string;
-  isTemporaryFixture: boolean;
+  archetype: 'agile' | 'zoner' | 'heavy' | 'balanced' | 'aerial';
+  isTemporaryFixture?: boolean;
   weight: number;
   groundSpeed: number;
   groundAcceleration: number;
@@ -77,6 +144,7 @@ export interface FighterCombatProfile {
   spriteScale: number;
   accentColor: string;
   attacks: Record<AttackKind, AttackDefinition>;
+  special: SpecialMoveDefinition;
 }
 
 export interface PlayerInputFrame {
@@ -122,6 +190,14 @@ export interface PhysicsState {
   fastFalling: boolean;
 }
 
+export interface ActiveSpecialRuntime {
+  instanceId: number;
+  tickInMove: number;
+  facing: FacingDirection;
+  aimY: -1 | 0 | 1;
+  fired: boolean;
+}
+
 export interface CombatState {
   damage: number;
   stocks: number;
@@ -133,6 +209,10 @@ export interface CombatState {
   dodgeCooldownTicks: number;
   dodgeDirection: Vector2;
   activeAttack: ActiveAttackRuntime | null;
+  activeSpecial: ActiveSpecialRuntime | null;
+  specialCooldownTicks: number;
+  reflectActiveTicks: number;
+  castFlashTicks: number;
   lastLaunchVector: Vector2;
   respawnPlatformTicks: number;
   respawnCenter: Vector2;
@@ -144,6 +224,7 @@ export interface BufferedActions {
   jumpTicks: number;
   attackKind: ('quick' | 'heavy') | null;
   attackTicks: number;
+  specialTicks: number;
   dodgeTicks: number;
   lastDownTapTick: number;
 }
@@ -192,8 +273,14 @@ export interface ArenaThemePalette {
   ambientParticle: string;
 }
 
+export type ArenaId =
+  | 'bastilha_flutuante'
+  | 'ponte_do_abismo'
+  | 'santuario_das_ruinas'
+  | 'forja_vulcanica';
+
 export interface ArenaDefinition {
-  id: 'bastilha_flutuante' | 'ponte_do_abismo';
+  id: ArenaId;
   name: string;
   subtitle: string;
   worldWidth: number;
@@ -206,12 +293,33 @@ export interface ArenaDefinition {
   palette: ArenaThemePalette;
 }
 
-export interface ProjectilePlaceholder {
+export interface ProjectileRuntime {
   id: number;
   ownerId: PlayerSlot;
+  archetype: ProjectileArchetype;
+  shape: ProjectileShape;
   position: Vector2;
+  previousPosition: Vector2;
   velocity: Vector2;
-  hitbox: AABB;
+  width: number;
+  height: number;
+  damage: number;
+  baseKB: number;
+  kbScaling: number;
+  launchAngle: number;
+  hitstopTicks: number;
+  gravity: number;
+  turnRate: number;
+  lifeTicks: number;
+  maxLifeTicks: number;
+  clashable: boolean;
+  pierce: boolean;
+  tickInterval: number;
+  zoneTickCounter: number;
+  reflected: boolean;
+  color: string;
+  coreColor: string;
+  hitTargets: PlayerSlot[];
   active: boolean;
 }
 
@@ -235,20 +343,31 @@ export type AudioEventType =
   | 'landing'
   | 'ko_blast'
   | 'respawn'
-  | 'victory';
+  | 'victory'
+  | 'bow_shot'
+  | 'arcane_cast'
+  | 'special_burst'
+  | 'projectile_hit'
+  | 'projectile_clash'
+  | 'projectile_reflect';
 
 export type GameplayEvent =
-  | { type: 'match_started'; tick: number; arenaId: ArenaDefinition['id'] }
+  | { type: 'match_started'; tick: number; arenaId: ArenaId }
   | { type: 'jump'; tick: number; playerId: PlayerSlot; isDoubleJump: boolean; position: Vector2 }
   | { type: 'land'; tick: number; playerId: PlayerSlot; impactSpeed: number; position: Vector2 }
   | { type: 'dodge'; tick: number; playerId: PlayerSlot; position: Vector2; direction: FacingDirection }
   | { type: 'attack_started'; tick: number; playerId: PlayerSlot; attackId: AttackKind; aerial: boolean; position: Vector2; facing: FacingDirection }
+  | { type: 'special_started'; tick: number; playerId: PlayerSlot; specialId: string; position: Vector2; facing: FacingDirection; sfx: 'bow_shot' | 'arcane_cast' | 'special_burst' }
+  | { type: 'projectile_spawned'; tick: number; ownerId: PlayerSlot; projectileId: number; position: Vector2; color: string; sfx: 'bow_shot' | 'arcane_cast' | 'special_burst' }
+  | { type: 'projectile_clashed'; tick: number; projectileId: number; position: Vector2; color: string }
+  | { type: 'projectile_reflected'; tick: number; projectileId: number; newOwnerId: PlayerSlot; position: Vector2 }
+  | { type: 'projectile_expired'; tick: number; projectileId: number; position: Vector2; color: string }
   | {
       type: 'hit_landed';
       tick: number;
       attackerId: PlayerSlot;
       targetId: PlayerSlot;
-      attackId: AttackKind;
+      attackId: AttackKind | 'special' | 'projectile';
       damageDealt: number;
       resultingDamage: number;
       launchSpeed: number;
@@ -270,6 +389,12 @@ export interface PlayerHudSnapshot {
   maxStocks: number;
   currentAction: PlayerAction;
   invulnerable: boolean;
+  specialName: string;
+  specialCooldownTicks: number;
+  specialMaxCooldownTicks: number;
+  activeProjectiles: number;
+  maxProjectiles: number;
+  isCpu: boolean;
 }
 
 export interface MatchHudSnapshot {
@@ -277,9 +402,10 @@ export interface MatchHudSnapshot {
   phase: MatchPhase;
   outcome: MatchOutcome;
   winnerId: PlayerSlot | null;
-  arenaId: ArenaDefinition['id'];
+  arenaId: ArenaId;
   arenaName: string;
   debugEnabled: boolean;
   fps: number;
+  cpuDifficulty: CpuDifficulty;
   players: [PlayerHudSnapshot, PlayerHudSnapshot];
 }
