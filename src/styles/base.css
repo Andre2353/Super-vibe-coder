@@ -39,16 +39,23 @@ body {
 }
 
 body {
+  background-color: #0b0a0e;
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(184, 50, 39, 0.14), transparent 55%),
-    linear-gradient(180deg, #0b0a0e 0%, #121018 100%);
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 2px,
+      transparent 2px,
+      transparent 4px
+    );
 }
 
 #app {
   min-height: 100vh;
 }
 
-.pixel-art {
+.pixel-art,
+img {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -60,57 +67,57 @@ body {
   gap: 8px;
   padding: 10px 18px;
   border: 2px solid var(--gold);
-  background: linear-gradient(180deg, #272130 0%, #18141f 100%);
+  background: #241d2e;
   color: var(--text-parchment);
   font-family: var(--font-mono);
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
-  clip-path: polygon(
-    6px 0,
-    calc(100% - 6px) 0,
-    100% 6px,
-    100% calc(100% - 6px),
-    calc(100% - 6px) 100%,
-    6px 100%,
-    0 calc(100% - 6px),
-    0 6px
-  );
-  transition: transform 110ms ease, border-color 110ms ease, background-color 110ms ease, color 110ms ease;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 232, 168, 0.25),
+    inset 0 -3px 0 #120e1a,
+    0 3px 0 #07060b;
+  transition: transform 80ms steps(2), border-color 80ms steps(2), background-color 80ms steps(2), color 80ms steps(2);
 }
 
-.arcade-btn:hover {
+.arcade-btn:hover:not(:disabled) {
   border-color: var(--gold-bright);
-  background: linear-gradient(180deg, #332a3f 0%, #201a2a 100%);
+  background: #332742;
   color: var(--gold-bright);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
-.arcade-btn:active {
-  transform: translateY(1px);
+.arcade-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 #120e1a;
+}
+
+.arcade-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .arcade-btn--ghost {
-  border-color: var(--border-iron);
+  border-color: var(--border-iron-light);
   color: var(--text-steel);
-  background: rgba(20, 18, 25, 0.85);
+  background: #17141e;
 }
 
-.arcade-btn--ghost:hover {
+.arcade-btn--ghost:hover:not(:disabled) {
   border-color: var(--cyan-arcane);
   color: var(--cyan-arcane);
-  background: rgba(27, 24, 34, 0.95);
+  background: #201c2b;
 }
 
 .arcade-btn--active {
   border-color: var(--cyan-arcane);
   color: var(--cyan-arcane);
-  background: rgba(68, 214, 232, 0.12);
+  background: #142a33;
 }
 
-/* Phase 1 Home Shell */
+/* Phase 1 Home Shell — Stepped 16-bit SNES Frame */
 .home-shell {
   min-height: 100vh;
   display: flex;
@@ -123,12 +130,13 @@ body {
   max-width: 780px;
   width: 100%;
   margin: auto;
-  padding: 40px 32px;
+  padding: 36px 32px;
   background: var(--bg-panel);
-  border: 2px solid var(--border-iron);
+  border: 3px solid var(--border-iron-light);
   box-shadow:
-    inset 0 0 0 1px rgba(201, 162, 75, 0.16),
-    0 20px 50px rgba(0, 0, 0, 0.65);
+    inset 0 0 0 3px #120e1a,
+    inset 0 0 0 5px var(--gold),
+    6px 6px 0 #060509;
   text-align: center;
 }
 
