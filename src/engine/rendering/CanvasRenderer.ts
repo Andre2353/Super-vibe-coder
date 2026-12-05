@@ -1,7 +1,7 @@
 import type { World } from '../core/World';
 import type { ParticleSystem } from '../effects/ParticleSystem';
 import { getRespawnPlatformForPlayer } from '../physics/PlatformSystem';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type Vector2 } from '../types';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, type PlayerRuntime, type Vector2 } from '../types';
 import {
   renderParallaxSkyAndSilhouettes,
   renderPlatform,
@@ -10,17 +10,26 @@ import {
 } from './ArenaBackdropRenderer';
 import type { Camera } from './Camera';
 import type { DebugRenderer } from './DebugRenderer';
+import { PixelArtAtlas } from './PixelArtAtlas';
 import { renderProjectilesAndSpecialVfx } from './ProjectileRenderer';
 import type { SpriteRenderer } from './SpriteRenderer';
 
+export const INTERNAL_PIXEL_WIDTH = 640;
+export const INTERNAL_PIXEL_HEIGHT = 360;
+const BUFFER_SCALE = INTERNAL_PIXEL_WIDTH / CANVAS_WIDTH; // Exact 0.5x -> crisp 2x integer blit!
+
 /**
- * Coordinates Canvas 2D frame rendering:
- * parallax backdrops, procedural Dark Fantasy arenas, platforms, projectiles,
- * interpolated fighters, particles, and optional F3 debug overlays.
+ * Pixel-Perfect 16-bit Canvas 2D Renderer.
+ * Renders the entire arena scene into an internal low-resolution offscreen buffer
+ * (640x360) with imageSmoothingEnabled = false, then performs an exact 2x nearest
+ * blit to the visible 1280x720 canvas (zero mixels, zero shadowBlur).
  */
 export class CanvasRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly bufferCanvas: HTMLCanvasElement;
+  private readonly bufferCtx: CanvasRenderingContext2D;
+  private readonly atlas: PixelArtAtlas;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -33,6 +42,18 @@ export class CanvasRenderer {
     }
     this.ctx = context;
     this.ctx.imageSmoothingEnabled = false;
+
+    this.bufferCanvas = document.createElement('canvas');
+    this.bufferCanvas.width = INTERNAL_PIXEL_WIDTH;
+    this.bufferCanvas.height = INTERNAL_PIXEL_HEIGHT;
+    const bctx = this.bufferCanvas.getContext('2d', { alpha: false });
+    if (!bctx) {
+      throw new Error('Offscreen pixel buffer could not be initialized.');
+    }
+    this.bufferCtx = bctx;
+    this.bufferCtx.imageSmoothingEnabled = false;
+
+    this.atlas = new PixelArtAtlas();
   }
 
   public renderFrame(
@@ -45,8 +66,8 @@ export class CanvasRenderer {
     fps: number,
     debugEnabled: boolean
   ): void {
-    const ctx = this.ctx;
-    ctx.imageSmoothingEnabled = false;
+    const bctx = this.bufferCtx;
+    bctx.imageSmoothingEnabled = false;
 
     const p1Feet = interpolatePosition(world.players[0], alpha);
     const p2Feet = interpolatePosition(world.players[1], alpha);
@@ -60,38 +81,115 @@ export class CanvasRenderer {
     }
     camera.updateFraming(framingTargets, world.arena);
 
-    // 1. Screen-space sky & multi-layer parallax background
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    renderParallaxSkyAndSilhouettes(ctx, world.arena, camera, world.tick);
+    // 1. Low-res buffer screen-space sky & Bayer-dithered parallax backdrop
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    renderParallaxSkyAndSilhouettes(
+      bctx,
+      world.arena,
+      camera,
+      this.atlas,
+      world.tick,
+      INTERNAL_PIXEL_WIDTH,
+      INTERNAL_PIXEL_HEIGHT
+    );
 
-    // 2. World-space arena architecture, platforms, particles, fighters & projectiles
-    camera.applyTransform(ctx);
-    renderWorldBackdropProps(ctx, world.arena, world.tick);
-    particles.renderLayer(ctx, 'bg');
+    // 2. Low-res buffer world-space transform (scaled cleanly into 640x360)
+    const screenOrigin = camera.worldToScreen({ x: 0, y: 0 });
+    const worldScale = camera.zoom * BUFFER_SCALE;
+    bctx.setTransform(
+      worldScale,
+      0,
+      0,
+      worldScale,
+      Math.round(screenOrigin.x * BUFFER_SCALE),
+      Math.round(screenOrigin.y * BUFFER_SCALE)
+    );
+
+    renderWorldBackdropProps(bctx, world.arena, world.tick);
+    particles.renderLayer(bctx, 'bg');
 
     for (const plat of world.arena.platforms) {
-      renderPlatform(ctx, world.arena, plat);
+      renderPlatform(bctx, world.arena, plat, this.atlas);
     }
 
     for (const player of world.players) {
       const respawnPlat = getRespawnPlatformForPlayer(player);
       if (respawnPlat) {
-        renderRespawnPlatform(ctx, respawnPlat, world.tick, player.profile.accentColor);
+        renderRespawnPlatform(bctx, respawnPlat, world.tick, player.profile.accentColor);
       }
     }
 
+    // Grounded elliptical pixel shadows under fighters (shrinking with height)
+    renderGroundedPixelShadow(bctx, world, world.players[0], p1Feet);
+    renderGroundedPixelShadow(bctx, world, world.players[1], p2Feet);
+
     const inHitstop = world.hitstopTicksRemaining > 0;
-    spriteRenderer.renderPlayer(ctx, world.players[0], p1Feet, world.tick, inHitstop);
-    spriteRenderer.renderPlayer(ctx, world.players[1], p2Feet, world.tick, inHitstop);
+    spriteRenderer.renderPlayer(bctx, world.players[0], p1Feet, world.tick, inHitstop);
+    spriteRenderer.renderPlayer(bctx, world.players[1], p2Feet, world.tick, inHitstop);
 
-    renderProjectilesAndSpecialVfx(ctx, world, alpha);
-    particles.renderLayer(ctx, 'fg');
+    renderProjectilesAndSpecialVfx(bctx, world, alpha);
+    particles.renderLayer(bctx, 'fg');
 
+    // 3. Exact 2x nearest-neighbor blit from 640x360 buffer to 1280x720 visible canvas
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      this.bufferCanvas,
+      0,
+      0,
+      INTERNAL_PIXEL_WIDTH,
+      INTERNAL_PIXEL_HEIGHT,
+      0,
+      0,
+      CANVAS_WIDTH,
+      CANVAS_HEIGHT
+    );
+
+    // 4. Optional F3 debug overlay on full-res canvas for crisp telemetry readability
     if (debugEnabled) {
+      camera.applyTransform(ctx);
       debugRenderer.renderWorldDebug(ctx, world);
       debugRenderer.renderScreenTelemetry(ctx, world, camera, fps);
     }
   }
+}
+
+function renderGroundedPixelShadow(
+  ctx: CanvasRenderingContext2D,
+  world: World,
+  player: PlayerRuntime,
+  feet: Vector2
+): void {
+  if (player.currentAction === 'ko') return;
+
+  // Find closest platform surface beneath fighter's feet
+  let surfaceY: number | null = null;
+  for (const plat of world.arena.platforms) {
+    if (feet.x >= plat.x - 10 && feet.x <= plat.x + plat.width + 10 && plat.y >= feet.y - 4) {
+      if (surfaceY === null || plat.y < surfaceY) {
+        surfaceY = plat.y;
+      }
+    }
+  }
+  if (surfaceY === null) return;
+
+  const heightAbove = Math.max(0, surfaceY - feet.y);
+  if (heightAbove > 240) return;
+
+  const shrink = Math.max(0.32, 1 - heightAbove / 260);
+  const halfW = Math.round(22 * shrink);
+  const cx = Math.round(feet.x);
+  const sy = Math.round(surfaceY);
+
+  // Stepped 3-row pixel-art elliptical shadow (zero blur)
+  ctx.save();
+  ctx.globalAlpha = 0.42 * shrink;
+  ctx.fillStyle = '#09070f';
+  ctx.fillRect(cx - halfW + 4, sy - 2, Math.max(4, (halfW - 4) * 2), 2);
+  ctx.fillRect(cx - halfW, sy, halfW * 2, 2);
+  ctx.fillRect(cx - halfW + 4, sy + 2, Math.max(4, (halfW - 4) * 2), 2);
+  ctx.restore();
 }
 
 function interpolatePosition(
