@@ -1,10 +1,55 @@
 .game-test-screen {
   height: 100vh;
   max-height: 100vh;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   background: var(--bg-obsidian);
   overflow: hidden;
+}
+
+.game-toolbar__presets {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.team-config-drawer {
+  padding: 8px 16px;
+  background: #14111c;
+  border-bottom: 2px solid var(--border-iron);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 4;
+}
+
+.team-config-drawer__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 6px 10px;
+}
+
+.team-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--bg-charcoal);
+  border: 2px solid var(--border-iron);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.team-slot-row--blue {
+  border-left: 4px solid var(--cyan-arcane);
+}
+
+.team-slot-row--red {
+  border-left: 4px solid var(--crimson-bright);
+}
+
+.team-config-drawer__footer {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .game-toolbar {
@@ -102,6 +147,7 @@
 /* Responsive 16:9 Canvas Stage */
 .game-stage {
   position: relative;
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -173,9 +219,21 @@
 
 .game-hud__cards {
   display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-end;
+  width: 100%;
+}
+
+.game-hud__cards[data-density='two'] {
   justify-content: center;
   gap: clamp(20px, 6vw, 84px);
+}
+
+.game-hud__team {
+  display: flex;
   align-items: flex-end;
+  gap: 8px;
 }
 
 .hud-card {
@@ -191,10 +249,38 @@
     4px 4px 0 #060509;
 }
 
+.hud-card--compact {
+  min-width: 158px;
+  max-width: 196px;
+  gap: 7px;
+  padding: 5px 8px;
+}
+
+.hud-card--compact .hud-card__portrait {
+  width: 34px;
+  height: 34px;
+}
+
+.hud-card--compact .hud-card__damage {
+  font-size: 1.15rem;
+  min-width: 46px;
+}
+
+.hud-card--compact .hud-card__special-label {
+  display: none;
+}
+
+.hud-card[data-eliminated='true'] {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.hud-card--blue,
 .hud-card--p1 {
   border-bottom-color: var(--cyan-arcane);
 }
 
+.hud-card--red,
 .hud-card--p2 {
   border-bottom-color: var(--crimson-bright);
 }
@@ -255,11 +341,13 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
+.hud-card--blue .hud-stock-pip--alive,
 .hud-card--p1 .hud-stock-pip--alive {
   background: var(--cyan-arcane);
   border-color: #aef4ff;
 }
 
+.hud-card--red .hud-stock-pip--alive,
 .hud-card--p2 .hud-stock-pip--alive {
   background: var(--crimson-bright);
   border-color: #ff9e96;

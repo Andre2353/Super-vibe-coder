@@ -1,11 +1,19 @@
 import { ARENAS } from '../data/arenas';
 import { ROSTER_LIST } from '../data/roster';
-import type { ArenaDefinition, CpuDifficulty, MatchHudSnapshot } from '../engine/types';
+import type {
+  ArenaDefinition,
+  CpuDifficulty,
+  FighterSlotConfig,
+  MatchHudSnapshot,
+  MatchPreset,
+  TeamId,
+} from '../engine/types';
 
 export interface GameControlsHandlers {
   onSelectArena: (arenaId: ArenaDefinition['id']) => void;
-  onChangeFighter: (slot: 1 | 2, characterId: string) => void;
-  onChangeCpuDifficulty: (difficulty: CpuDifficulty) => void;
+  onSelectPreset: (preset: MatchPreset) => void;
+  onUpdateFighters: (fighters: FighterSlotConfig[]) => void;
+  onToggleFriendlyFire: (enabled: boolean) => void;
   onChangeStocks: (stocks: number) => void;
   onTogglePause: () => void;
   onRestart: () => void;
@@ -17,27 +25,28 @@ export interface GameControlsHandlers {
 
 export interface GameControlsInitState {
   arenaId: ArenaDefinition['id'];
-  p1Id: string;
-  p2Id: string;
-  cpuDifficulty: CpuDifficulty;
+  preset: MatchPreset;
+  fighters: FighterSlotConfig[];
+  friendlyFire: boolean;
   stocks: number;
   volume: number;
   muted: boolean;
 }
 
 /**
- * Toolbar + collapsible keyboard guide for `/game-test`.
- * All interactive elements are wired to live engine actions and cleaned up on destroy().
+ * Toolbar + collapsible Team/Slots drawer + keyboard reference guide for `/game-test`.
+ * Supports 1v1, 2v2, 3v3, asymmetric teams (2..6 fighters), and Friendly Fire toggle.
  */
 export class GameControls {
   public readonly toolbarElement: HTMLElement;
+  public readonly teamDrawerElement: HTMLElement;
   public readonly helpBarElement: HTMLElement;
 
   private readonly arenaSelect: HTMLSelectElement;
-  private readonly p1Select: HTMLSelectElement;
-  private readonly p2Select: HTMLSelectElement;
-  private readonly cpuSelect: HTMLSelectElement;
   private readonly stocksSelect: HTMLSelectElement;
+  private readonly presetBtns: Record<MatchPreset, HTMLButtonElement>;
+  private readonly ffBtn: HTMLButtonElement;
+  private readonly teamsToggleBtn: HTMLButtonElement;
   private readonly pauseBtn: HTMLButtonElement;
   private readonly restartBtn: HTMLButtonElement;
   private readonly debugBtn: HTMLButtonElement;
@@ -46,21 +55,39 @@ export class GameControls {
   private readonly keysToggleBtn: HTMLButtonElement;
   private readonly exitBtn: HTMLButtonElement;
 
+  private currentFighters: FighterSlotConfig[];
+  private currentFriendlyFire: boolean;
+  private readonly handlers: GameControlsHandlers;
   private readonly cleanups: Array<() => void> = [];
 
   constructor(init: GameControlsInitState, handlers: GameControlsHandlers) {
+    this.handlers = handlers;
+    this.currentFighters = init.fighters.map((f) => ({ ...f }));
+    this.currentFriendlyFire = init.friendlyFire;
+
     this.toolbarElement = document.createElement('header');
     this.toolbarElement.className = 'game-toolbar';
 
     const brand = document.createElement('div');
     brand.className = 'game-toolbar__brand';
     brand.innerHTML = `
-      <span class="game-toolbar__eyebrow">4 Mapas • 16 Lutadores • CPU</span>
+      <span class="game-toolbar__eyebrow">1v1 • 2v2 • 3v3 Team Battle</span>
       <strong class="game-toolbar__title">Fantasy Smash Arena</strong>
     `;
 
     const configGroup = document.createElement('div');
     configGroup.className = 'game-toolbar__group';
+
+    const presetRow = document.createElement('div');
+    presetRow.className = 'game-toolbar__presets';
+    this.presetBtns = {
+      '1v1': this.createButton('1v1', 'arcade-btn arcade-btn--ghost arcade-btn--compact'),
+      '2v2': this.createButton('2v2', 'arcade-btn arcade-btn--ghost arcade-btn--compact'),
+      '3v3': this.createButton('3v3', 'arcade-btn arcade-btn--ghost arcade-btn--compact'),
+    };
+    this.setActivePresetButton(init.preset);
+    presetRow.append(this.presetBtns['1v1'], this.presetBtns['2v2'], this.presetBtns['3v3']);
+    configGroup.appendChild(presetRow);
 
     this.arenaSelect = this.createSelect(
       'Arena',
@@ -69,61 +96,48 @@ export class GameControls {
       configGroup
     );
 
-    const fighterOptions = ROSTER_LIST.map((fighter) => ({
-      value: fighter.characterId,
-      label: fighter.displayName,
-    }));
-
-    this.p1Select = this.createSelect('P1', fighterOptions, init.p1Id, configGroup);
-    this.p2Select = this.createSelect('P2', fighterOptions, init.p2Id, configGroup);
-
-    this.cpuSelect = this.createSelect(
-      'Modo P2',
-      [
-        { value: 'off', label: 'Humano' },
-        { value: 'easy', label: 'CPU Fácil' },
-        { value: 'medium', label: 'CPU Médio' },
-        { value: 'hard', label: 'CPU Difícil' },
-      ],
-      init.cpuDifficulty,
-      configGroup
-    );
-
     this.stocksSelect = this.createSelect(
       'Stocks',
-      [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} Stock${n > 1 ? 's' : ''}` })),
+      [1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n}` })),
       String(init.stocks),
       configGroup
     );
+
+    this.ffBtn = this.createButton(
+      init.friendlyFire ? 'Fogo Amigo: ON' : 'Fogo Amigo: OFF',
+      'arcade-btn arcade-btn--ghost arcade-btn--compact'
+    );
+    this.ffBtn.classList.toggle('arcade-btn--active', init.friendlyFire);
+
+    this.teamsToggleBtn = this.createButton(
+      `Times (${this.currentFighters.length})`,
+      'arcade-btn arcade-btn--ghost arcade-btn--compact'
+    );
+    configGroup.append(this.ffBtn, this.teamsToggleBtn);
 
     const actionsGroup = document.createElement('div');
     actionsGroup.className = 'game-toolbar__actions';
 
     this.pauseBtn = this.createButton('Pausar', 'arcade-btn arcade-btn--compact');
     this.restartBtn = this.createButton('Reiniciar', 'arcade-btn arcade-btn--compact');
-    this.debugBtn = this.createButton('F3 Debug', 'arcade-btn arcade-btn--ghost arcade-btn--compact');
+    this.debugBtn = this.createButton('F3', 'arcade-btn arcade-btn--ghost arcade-btn--compact');
     this.keysToggleBtn = this.createButton('Teclas', 'arcade-btn arcade-btn--ghost arcade-btn--compact');
 
     const audioBox = document.createElement('div');
     audioBox.className = 'game-toolbar__audio';
-
     this.muteBtn = this.createButton(
-      init.muted ? 'Som: Mudo' : 'Som: Ativo',
+      init.muted ? 'Mudo' : 'Som',
       'arcade-btn arcade-btn--ghost arcade-btn--compact'
     );
-
     this.volumeInput = document.createElement('input');
     this.volumeInput.type = 'range';
     this.volumeInput.className = 'game-toolbar__slider';
     this.volumeInput.min = '0';
     this.volumeInput.max = '100';
     this.volumeInput.value = String(Math.round(init.volume * 100));
-    this.volumeInput.setAttribute('aria-label', 'Volume Geral');
-
     audioBox.append(this.muteBtn, this.volumeInput);
 
     this.exitBtn = this.createButton('Menu', 'arcade-btn arcade-btn--ghost arcade-btn--compact');
-
     actionsGroup.append(
       this.pauseBtn,
       this.restartBtn,
@@ -134,6 +148,12 @@ export class GameControls {
     );
 
     this.toolbarElement.append(brand, configGroup, actionsGroup);
+
+    // Collapsible Team & Slot Config Drawer (2 to 6 fighters)
+    this.teamDrawerElement = document.createElement('section');
+    this.teamDrawerElement.className = 'team-config-drawer';
+    this.teamDrawerElement.hidden = true;
+    this.renderTeamDrawer();
 
     // Compact controls cheat-sheet bar
     this.helpBarElement = document.createElement('section');
@@ -147,31 +167,36 @@ export class GameControls {
         <strong class="controls-guide__p2">P2</strong>
         <span>Mover: <kbd>←</kbd><kbd>→</kbd> • Pulo: <kbd>↑</kbd> • Rápido: <kbd>J</kbd> • Forte: <kbd>K</kbd> • Especial (Mira <kbd>↑</kbd>/<kbd>↓</kbd>): <kbd>L</kbd> • Esquiva: <kbd>Enter</kbd>/<kbd>;</kbd></span>
       </div>
-      <div class="controls-guide__block controls-guide__block--meta">
-        <span>Hitboxes/Projéteis: <kbd>F3</kbd></span>
-      </div>
     `;
 
-    // Wire listeners cleanly
+    // Bind events
+    (['1v1', '2v2', '3v3'] as const).forEach((preset) => {
+      this.bind(this.presetBtns[preset], 'click', () => {
+        this.setActivePresetButton(preset);
+        handlers.onSelectPreset(preset);
+        this.presetBtns[preset].blur();
+      });
+    });
+
     this.bind(this.arenaSelect, 'change', () => {
       handlers.onSelectArena(this.arenaSelect.value as ArenaDefinition['id']);
       this.arenaSelect.blur();
     });
-    this.bind(this.p1Select, 'change', () => {
-      handlers.onChangeFighter(1, this.p1Select.value);
-      this.p1Select.blur();
-    });
-    this.bind(this.p2Select, 'change', () => {
-      handlers.onChangeFighter(2, this.p2Select.value);
-      this.p2Select.blur();
-    });
-    this.bind(this.cpuSelect, 'change', () => {
-      handlers.onChangeCpuDifficulty(this.cpuSelect.value as CpuDifficulty);
-      this.cpuSelect.blur();
-    });
     this.bind(this.stocksSelect, 'change', () => {
       handlers.onChangeStocks(Number(this.stocksSelect.value));
       this.stocksSelect.blur();
+    });
+    this.bind(this.ffBtn, 'click', () => {
+      this.currentFriendlyFire = !this.currentFriendlyFire;
+      this.ffBtn.textContent = this.currentFriendlyFire ? 'Fogo Amigo: ON' : 'Fogo Amigo: OFF';
+      this.ffBtn.classList.toggle('arcade-btn--active', this.currentFriendlyFire);
+      handlers.onToggleFriendlyFire(this.currentFriendlyFire);
+      this.ffBtn.blur();
+    });
+    this.bind(this.teamsToggleBtn, 'click', () => {
+      this.teamDrawerElement.hidden = !this.teamDrawerElement.hidden;
+      this.teamsToggleBtn.classList.toggle('arcade-btn--active', !this.teamDrawerElement.hidden);
+      this.teamsToggleBtn.blur();
     });
     this.bind(this.pauseBtn, 'click', () => {
       handlers.onTogglePause();
@@ -194,18 +219,25 @@ export class GameControls {
 
     this.bind(this.muteBtn, 'click', () => {
       const isMuted = handlers.onToggleMute();
-      this.muteBtn.textContent = isMuted ? 'Som: Mudo' : 'Som: Ativo';
+      this.muteBtn.textContent = isMuted ? 'Mudo' : 'Som';
       this.muteBtn.classList.toggle('arcade-btn--active', !isMuted);
       this.muteBtn.blur();
     });
-
     this.bind(this.volumeInput, 'input', () => {
       handlers.onVolumeChange(Number(this.volumeInput.value) / 100);
     });
-
     this.bind(this.exitBtn, 'click', () => {
       handlers.onExitHome();
     });
+  }
+
+  public setFighters(fighters: FighterSlotConfig[], preset?: MatchPreset): void {
+    this.currentFighters = fighters.map((f) => ({ ...f }));
+    this.teamsToggleBtn.textContent = `Times (${this.currentFighters.length})`;
+    if (preset) {
+      this.setActivePresetButton(preset);
+    }
+    this.renderTeamDrawer();
   }
 
   public syncFromSnapshot(snapshot: MatchHudSnapshot): void {
@@ -218,10 +250,139 @@ export class GameControls {
   }
 
   public destroy(): void {
-    for (const fn of this.cleanups) {
-      fn();
-    }
+    for (const fn of this.cleanups) fn();
     this.cleanups.length = 0;
+  }
+
+  private setActivePresetButton(active: MatchPreset): void {
+    (['1v1', '2v2', '3v3'] as const).forEach((p) => {
+      this.presetBtns[p].classList.toggle('arcade-btn--active', p === active);
+    });
+  }
+
+  private renderTeamDrawer(): void {
+    this.teamDrawerElement.replaceChildren();
+    const grid = document.createElement('div');
+    grid.className = 'team-config-drawer__grid';
+
+    this.currentFighters.forEach((slot, idx) => {
+      const row = document.createElement('div');
+      row.className = `team-slot-row team-slot-row--${slot.team}`;
+
+      const label = document.createElement('strong');
+      label.textContent = `#${idx + 1}`;
+
+      const charSel = document.createElement('select');
+      charSel.className = 'game-toolbar__select';
+      for (const f of ROSTER_LIST) {
+        const opt = document.createElement('option');
+        opt.value = f.characterId;
+        opt.textContent = f.displayName;
+        if (f.characterId === slot.characterId) opt.selected = true;
+        charSel.appendChild(opt);
+      }
+      charSel.addEventListener('change', () => {
+        this.currentFighters[idx]!.characterId = charSel.value;
+        this.handlers.onUpdateFighters(this.currentFighters.map((f) => ({ ...f })));
+        charSel.blur();
+      });
+
+      const teamSel = document.createElement('select');
+      teamSel.className = 'game-toolbar__select';
+      for (const t of [
+        { v: 'blue', l: 'Time Azul' },
+        { v: 'red', l: 'Time Vermelho' },
+      ] as const) {
+        const opt = document.createElement('option');
+        opt.value = t.v;
+        opt.textContent = t.l;
+        if (t.v === slot.team) opt.selected = true;
+        teamSel.appendChild(opt);
+      }
+      teamSel.addEventListener('change', () => {
+        this.currentFighters[idx]!.team = teamSel.value as TeamId;
+        this.renderTeamDrawer();
+        this.handlers.onUpdateFighters(this.currentFighters.map((f) => ({ ...f })));
+      });
+
+      const ctrlSel = document.createElement('select');
+      ctrlSel.className = 'game-toolbar__select';
+      const currentCtrlVal =
+        slot.controlType === 'human'
+          ? slot.humanSlot === 2
+            ? 'human_p2'
+            : 'human_p1'
+          : `cpu_${slot.cpuDifficulty ?? 'medium'}`;
+      for (const optDef of [
+        { v: 'human_p1', l: 'Humano P1' },
+        { v: 'human_p2', l: 'Humano P2' },
+        { v: 'cpu_easy', l: 'CPU Fácil' },
+        { v: 'cpu_medium', l: 'CPU Médio' },
+        { v: 'cpu_hard', l: 'CPU Difícil' },
+      ]) {
+        const opt = document.createElement('option');
+        opt.value = optDef.v;
+        opt.textContent = optDef.l;
+        if (optDef.v === currentCtrlVal) opt.selected = true;
+        ctrlSel.appendChild(opt);
+      }
+      ctrlSel.addEventListener('change', () => {
+        const val = ctrlSel.value;
+        if (val === 'human_p1' || val === 'human_p2') {
+          slot.controlType = 'human';
+          slot.humanSlot = val === 'human_p1' ? 1 : 2;
+          slot.cpuDifficulty = undefined;
+        } else {
+          slot.controlType = 'cpu';
+          slot.humanSlot = undefined;
+          slot.cpuDifficulty = val.replace('cpu_', '') as Exclude<CpuDifficulty, 'off'>;
+        }
+        this.handlers.onUpdateFighters(this.currentFighters.map((f) => ({ ...f })));
+        ctrlSel.blur();
+      });
+
+      row.append(label, charSel, teamSel, ctrlSel);
+
+      if (this.currentFighters.length > 2) {
+        const rmBtn = this.createButton('×', 'arcade-btn arcade-btn--ghost arcade-btn--compact');
+        rmBtn.addEventListener('click', () => {
+          this.currentFighters.splice(idx, 1);
+          this.teamsToggleBtn.textContent = `Times (${this.currentFighters.length})`;
+          this.renderTeamDrawer();
+          this.handlers.onUpdateFighters(this.currentFighters.map((f) => ({ ...f })));
+        });
+        row.appendChild(rmBtn);
+      }
+
+      grid.appendChild(row);
+    });
+
+    const footer = document.createElement('div');
+    footer.className = 'team-config-drawer__footer';
+    if (this.currentFighters.length < 6) {
+      const addBtn = this.createButton(
+        '+ Adicionar Lutador (Assimetria ex: 2v3)',
+        'arcade-btn arcade-btn--ghost arcade-btn--compact'
+      );
+      addBtn.addEventListener('click', () => {
+        const blueCount = this.currentFighters.filter((f) => f.team === 'blue').length;
+        const redCount = this.currentFighters.length - blueCount;
+        const nextTeam: TeamId = blueCount <= redCount ? 'blue' : 'red';
+        this.currentFighters.push({
+          slotId: this.currentFighters.length,
+          characterId: ROSTER_LIST[this.currentFighters.length % ROSTER_LIST.length]!.characterId,
+          team: nextTeam,
+          controlType: 'cpu',
+          cpuDifficulty: 'medium',
+        });
+        this.teamsToggleBtn.textContent = `Times (${this.currentFighters.length})`;
+        this.renderTeamDrawer();
+        this.handlers.onUpdateFighters(this.currentFighters.map((f) => ({ ...f })));
+      });
+      footer.appendChild(addBtn);
+    }
+
+    this.teamDrawerElement.append(grid, footer);
   }
 
   private createSelect(
@@ -243,9 +404,7 @@ export class GameControls {
       const o = document.createElement('option');
       o.value = opt.value;
       o.textContent = opt.label;
-      if (opt.value === initialValue) {
-        o.selected = true;
-      }
+      if (opt.value === initialValue) o.selected = true;
       select.appendChild(o);
     }
 

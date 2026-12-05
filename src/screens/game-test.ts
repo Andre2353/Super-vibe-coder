@@ -1,8 +1,9 @@
 import { BASTILHA_FLUTUANTE } from '../data/arenas';
 import { DEFAULT_P1_ID, DEFAULT_P2_ID } from '../data/roster';
 import { GameEngine } from '../engine/core/GameEngine';
+import { buildPresetFighterConfigs } from '../engine/core/TeamConfig';
 import { DEFAULT_STOCKS } from '../engine/core/World';
-import type { ArenaDefinition, CpuDifficulty } from '../engine/types';
+import type { ArenaDefinition, FighterSlotConfig, MatchPreset } from '../engine/types';
 import { GameControls } from '../ui/GameControls';
 import { GameHUD } from '../ui/GameHUD';
 
@@ -11,9 +12,9 @@ export function mountGameTest(
   navigate: (path: string) => void
 ): () => void {
   let currentArenaId: ArenaDefinition['id'] = BASTILHA_FLUTUANTE.id;
-  let p1Id = DEFAULT_P1_ID;
-  let p2Id = DEFAULT_P2_ID;
-  let cpuDifficulty: CpuDifficulty = 'off';
+  let currentPreset: MatchPreset = '1v1';
+  let fighters: FighterSlotConfig[] = buildPresetFighterConfigs('1v1', DEFAULT_P1_ID, DEFAULT_P2_ID, 'off');
+  let friendlyFire = false;
   let stocks = DEFAULT_STOCKS;
 
   const root = document.createElement('main');
@@ -27,26 +28,30 @@ export function mountGameTest(
 
   const canvas = document.createElement('canvas');
   canvas.className = 'game-stage__canvas pixel-art';
-  canvas.setAttribute('aria-label', 'Arena de Combate 1v1');
+  canvas.setAttribute('aria-label', 'Arena de Combate');
 
   let engine: GameEngine | null = null;
 
-  const hud = new GameHUD(() => {
-    engine?.audio.unlock();
-    engine?.reset({
+  const applyMatchConfig = (): void => {
+    engine?.setMatchConfig({
       arenaId: currentArenaId,
-      p1CharacterId: p1Id,
-      p2CharacterId: p2Id,
+      fighters: fighters.map((f) => ({ ...f })),
+      friendlyFire,
       stocks,
     });
+  };
+
+  const hud = new GameHUD(() => {
+    engine?.audio.unlock();
+    applyMatchConfig();
   });
 
   const controls = new GameControls(
     {
       arenaId: currentArenaId,
-      p1Id,
-      p2Id,
-      cpuDifficulty,
+      preset: currentPreset,
+      fighters,
+      friendlyFire,
       stocks,
       volume: 0.75,
       muted: false,
@@ -56,31 +61,25 @@ export function mountGameTest(
         currentArenaId = arenaId;
         engine?.setArena(arenaId);
       },
-      onChangeFighter: (slot, characterId) => {
-        if (slot === 1) {
-          p1Id = characterId;
-        } else {
-          p2Id = characterId;
-        }
-        engine?.setMatchConfig({
-          arenaId: currentArenaId,
-          p1CharacterId: p1Id,
-          p2CharacterId: p2Id,
-          stocks,
-        });
+      onSelectPreset: (preset) => {
+        currentPreset = preset;
+        const p1 = fighters[0]?.characterId ?? DEFAULT_P1_ID;
+        const p2 = fighters[1]?.characterId ?? DEFAULT_P2_ID;
+        fighters = buildPresetFighterConfigs(preset, p1, p2, 'off');
+        controls.setFighters(fighters, preset);
+        applyMatchConfig();
       },
-      onChangeCpuDifficulty: (difficulty) => {
-        cpuDifficulty = difficulty;
-        engine?.setCpuDifficulty(difficulty);
+      onUpdateFighters: (nextFighters) => {
+        fighters = nextFighters.map((f) => ({ ...f }));
+        applyMatchConfig();
+      },
+      onToggleFriendlyFire: (enabled) => {
+        friendlyFire = enabled;
+        applyMatchConfig();
       },
       onChangeStocks: (nextStocks) => {
         stocks = nextStocks;
-        engine?.setMatchConfig({
-          arenaId: currentArenaId,
-          p1CharacterId: p1Id,
-          p2CharacterId: p2Id,
-          stocks,
-        });
+        applyMatchConfig();
       },
       onTogglePause: () => {
         if (!engine) return;
@@ -93,12 +92,7 @@ export function mountGameTest(
       },
       onRestart: () => {
         engine?.audio.unlock();
-        engine?.reset({
-          arenaId: currentArenaId,
-          p1CharacterId: p1Id,
-          p2CharacterId: p2Id,
-          stocks,
-        });
+        applyMatchConfig();
       },
       onToggleDebug: () => {
         if (!engine) return;
@@ -122,15 +116,14 @@ export function mountGameTest(
 
   canvasFrame.append(canvas, hud.element);
   stageViewport.appendChild(canvasFrame);
-  root.append(controls.toolbarElement, stageViewport, controls.helpBarElement);
+  root.append(controls.toolbarElement, controls.teamDrawerElement, stageViewport, controls.helpBarElement);
   container.replaceChildren(root);
 
   engine = new GameEngine({
     canvas,
     arenaId: currentArenaId,
-    p1CharacterId: p1Id,
-    p2CharacterId: p2Id,
-    cpuDifficulty,
+    fighters,
+    friendlyFire,
     stocks,
     onHudUpdate: (snapshot) => {
       hud.update(snapshot);
@@ -138,7 +131,6 @@ export function mountGameTest(
     },
   });
 
-  // Unlock Web Audio API on first user keydown or pointerdown inside the test screen
   const handleUnlockAudio = (): void => {
     engine?.audio.unlock();
   };

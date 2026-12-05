@@ -1,7 +1,8 @@
 import { getDamageColorTier } from '../engine/combat/DamageSystem';
-import type { MatchHudSnapshot, PlayerHudSnapshot } from '../engine/types';
+import type { MatchHudSnapshot, PlayerHudSnapshot, PlayerSlot } from '../engine/types';
 
 interface PlayerCardRefs {
+  id: PlayerSlot;
   root: HTMLElement;
   portrait: HTMLImageElement;
   slotTag: HTMLElement;
@@ -17,24 +18,30 @@ interface PlayerCardRefs {
   lastDamage: number;
   lastStocksKey: string;
   lastInvuln: boolean;
+  lastEliminated: boolean;
   lastSpecialKey: string;
 }
 
 /**
- * Selective DOM HUD updater (Layer A).
- * Creates its DOM subtree once and mutates only changed text/attributes.
+ * Adaptive Selective-DOM HUD (Layer A) supporting 1v1, 2v2, 3v3, and asymmetric teams.
+ * Groups fighters into Blue Team (left) vs Red Team (right), dims eliminated players,
+ * and shows Team Victory + MVP stats on match end.
  */
 export class GameHUD {
   public readonly element: HTMLElement;
 
   private readonly arenaLabel: HTMLElement;
   private readonly statusBadge: HTMLElement;
+  private readonly blueGroup: HTMLElement;
+  private readonly redGroup: HTMLElement;
+  private readonly cardsRow: HTMLElement;
   private readonly bannerOverlay: HTMLElement;
   private readonly bannerTitle: HTMLElement;
   private readonly bannerSubtitle: HTMLElement;
   private readonly rematchBtn: HTMLButtonElement;
-  private readonly cards: [PlayerCardRefs, PlayerCardRefs];
 
+  private cardRefs = new Map<PlayerSlot, PlayerCardRefs>();
+  private lastLayoutKey = '';
   private lastArenaName = '';
   private lastPhaseKey = '';
   private readonly onRematch: () => void;
@@ -56,13 +63,16 @@ export class GameHUD {
 
     topStrip.append(this.arenaLabel, this.statusBadge);
 
-    const cardsRow = document.createElement('div');
-    cardsRow.className = 'game-hud__cards';
+    this.cardsRow = document.createElement('div');
+    this.cardsRow.className = 'game-hud__cards';
 
-    const p1Card = this.createPlayerCard(1);
-    const p2Card = this.createPlayerCard(2);
-    this.cards = [p1Card, p2Card];
-    cardsRow.append(p1Card.root, p2Card.root);
+    this.blueGroup = document.createElement('div');
+    this.blueGroup.className = 'game-hud__team game-hud__team--blue';
+
+    this.redGroup = document.createElement('div');
+    this.redGroup.className = 'game-hud__team game-hud__team--red';
+
+    this.cardsRow.append(this.blueGroup, this.redGroup);
 
     this.bannerOverlay = document.createElement('div');
     this.bannerOverlay.className = 'game-hud__banner';
@@ -81,23 +91,35 @@ export class GameHUD {
     this.rematchBtn.addEventListener('click', this.handleRematchClick);
 
     this.bannerOverlay.append(this.bannerTitle, this.bannerSubtitle, this.rematchBtn);
-    this.element.append(topStrip, cardsRow, this.bannerOverlay);
+    this.element.append(topStrip, this.cardsRow, this.bannerOverlay);
   }
 
   public update(snapshot: MatchHudSnapshot): void {
-    if (snapshot.arenaName !== this.lastArenaName) {
-      this.lastArenaName = snapshot.arenaName;
-      this.arenaLabel.textContent = `Arena: ${snapshot.arenaName}`;
+    const ffTag = snapshot.friendlyFire ? ' • FOGO AMIGO ON' : '';
+    const arenaText = `Arena: ${snapshot.arenaName}${ffTag}`;
+    if (arenaText !== this.lastArenaName) {
+      this.lastArenaName = arenaText;
+      this.arenaLabel.textContent = arenaText;
     }
 
-    const phaseKey = `${snapshot.phase}|${snapshot.outcome ?? ''}|${snapshot.debugEnabled ? 'dbg' : ''}`;
+    const layoutKey = snapshot.players.map((p) => `${p.id}:${p.team}`).join(',');
+    if (layoutKey !== this.lastLayoutKey) {
+      this.lastLayoutKey = layoutKey;
+      this.rebuildTeamCards(snapshot.players);
+    }
+
+    const phaseKey = `${snapshot.phase}|${snapshot.outcome ?? ''}|${snapshot.winnerTeam ?? ''}|${snapshot.debugEnabled ? 'dbg' : ''}`;
     if (phaseKey !== this.lastPhaseKey) {
       this.lastPhaseKey = phaseKey;
       this.updateMatchBannerAndStatus(snapshot);
     }
 
-    this.updatePlayerCard(this.cards[0], snapshot.players[0]);
-    this.updatePlayerCard(this.cards[1], snapshot.players[1]);
+    for (const p of snapshot.players) {
+      const refs = this.cardRefs.get(p.id);
+      if (refs) {
+        this.updatePlayerCard(refs, p);
+      }
+    }
   }
 
   public destroy(): void {
@@ -107,6 +129,25 @@ export class GameHUD {
   private readonly handleRematchClick = (): void => {
     this.onRematch();
   };
+
+  private rebuildTeamCards(players: readonly PlayerHudSnapshot[]): void {
+    this.cardRefs.clear();
+    this.blueGroup.replaceChildren();
+    this.redGroup.replaceChildren();
+
+    const compact = players.length > 2;
+    this.cardsRow.dataset.density = players.length >= 5 ? 'six' : compact ? 'four' : 'two';
+
+    for (const p of players) {
+      const refs = this.createPlayerCard(p, compact);
+      this.cardRefs.set(p.id, refs);
+      if (p.team === 'blue') {
+        this.blueGroup.appendChild(refs.root);
+      } else {
+        this.redGroup.appendChild(refs.root);
+      }
+    }
+  }
 
   private updateMatchBannerAndStatus(snapshot: MatchHudSnapshot): void {
     const dbgSuffix = snapshot.debugEnabled ? ' • F3 DEBUG ATIVO' : '';
@@ -126,10 +167,13 @@ export class GameHUD {
         this.bannerTitle.textContent = 'Empate Duplo!';
         this.bannerSubtitle.textContent = 'Eliminação simultânea no último stock.';
       } else {
-        const winnerSlot = snapshot.winnerId ?? 1;
-        const winner = snapshot.players[winnerSlot - 1]!;
-        this.bannerTitle.textContent = `Vitória — P${winner.id}!`;
-        this.bannerSubtitle.textContent = `${winner.displayName} venceu com ${winner.stocks} stock(s) restante(s).`;
+        const winTeam = snapshot.winnerTeam ?? (snapshot.winnerId === 1 ? 'blue' : 'red');
+        const mvp = selectMatchMvp(snapshot.players, winTeam);
+        this.bannerTitle.textContent =
+          winTeam === 'blue' ? 'Time Azul Venceu!' : 'Time Vermelho Venceu!';
+        this.bannerSubtitle.textContent = mvp
+          ? `MVP: ${mvp.displayName} (${mvp.isCpu ? `C${mvp.id}` : `P${mvp.id}`}) • ${mvp.kos} KO(s) • ${mvp.damageDealt}% dano causado`
+          : 'Vitória por eliminação completa do time adversário.';
       }
       this.rematchBtn.textContent = 'Jogar Novamente';
     } else {
@@ -139,13 +183,13 @@ export class GameHUD {
     }
   }
 
-  private createPlayerCard(slot: 1 | 2): PlayerCardRefs {
+  private createPlayerCard(snap: PlayerHudSnapshot, compact: boolean): PlayerCardRefs {
     const root = document.createElement('article');
-    root.className = `hud-card hud-card--p${slot}`;
+    root.className = `hud-card hud-card--${snap.team}${compact ? ' hud-card--compact' : ''}`;
 
     const portrait = document.createElement('img');
     portrait.className = 'hud-card__portrait pixel-art';
-    portrait.alt = `Retrato P${slot}`;
+    portrait.alt = `Retrato P${snap.id}`;
 
     const info = document.createElement('div');
     info.className = 'hud-card__info';
@@ -155,7 +199,6 @@ export class GameHUD {
 
     const tag = document.createElement('span');
     tag.className = 'hud-card__slot';
-    tag.textContent = `P${slot}`;
 
     const name = document.createElement('span');
     name.className = 'hud-card__name';
@@ -169,7 +212,6 @@ export class GameHUD {
 
     const stocks = document.createElement('div');
     stocks.className = 'hud-card__stocks';
-    stocks.setAttribute('aria-label', `Stocks de P${slot}`);
 
     const specialWrap = document.createElement('div');
     specialWrap.className = 'hud-card__special';
@@ -195,6 +237,7 @@ export class GameHUD {
     root.append(portrait, info, damage);
 
     return {
+      id: snap.id,
       root,
       portrait,
       slotTag: tag,
@@ -205,17 +248,18 @@ export class GameHUD {
       specialLabel,
       specialBarFill,
       lastPortrait: '',
-      lastSlotTag: `P${slot}`,
+      lastSlotTag: '',
       lastName: '',
       lastDamage: -1,
       lastStocksKey: '',
       lastInvuln: false,
+      lastEliminated: false,
       lastSpecialKey: '',
     };
   }
 
   private updatePlayerCard(refs: PlayerCardRefs, snap: PlayerHudSnapshot): void {
-    const slotText = snap.isCpu ? 'CPU' : `P${snap.id}`;
+    const slotText = snap.isCpu ? `C${snap.id}` : `P${snap.id}`;
     if (slotText !== refs.lastSlotTag) {
       refs.lastSlotTag = slotText;
       refs.slotTag.textContent = slotText;
@@ -231,10 +275,15 @@ export class GameHUD {
       refs.name.textContent = snap.displayName;
     }
 
+    if (snap.eliminated !== refs.lastEliminated) {
+      refs.lastEliminated = snap.eliminated;
+      refs.root.dataset.eliminated = snap.eliminated ? 'true' : 'false';
+    }
+
     if (snap.damage !== refs.lastDamage) {
       refs.lastDamage = snap.damage;
-      refs.damage.textContent = `${snap.damage}%`;
-      refs.damage.dataset.tier = getDamageColorTier(snap.damage);
+      refs.damage.textContent = snap.eliminated ? 'KO' : `${snap.damage}%`;
+      refs.damage.dataset.tier = snap.eliminated ? 'critical' : getDamageColorTier(snap.damage);
     }
 
     if (snap.invulnerable !== refs.lastInvuln) {
@@ -273,4 +322,17 @@ export class GameHUD {
       refs.stocks.replaceChildren(...pips);
     }
   }
+}
+
+function selectMatchMvp(
+  players: readonly PlayerHudSnapshot[],
+  winnerTeam: 'blue' | 'red'
+): PlayerHudSnapshot | null {
+  const winners = players.filter((p) => p.team === winnerTeam);
+  const pool = winners.length > 0 ? winners : players;
+  if (pool.length === 0) return null;
+  return [...pool].sort((a, b) => {
+    if (b.kos !== a.kos) return b.kos - a.kos;
+    return b.damageDealt - a.damageDealt;
+  })[0]!;
 }
