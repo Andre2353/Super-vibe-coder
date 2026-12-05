@@ -1,3 +1,8 @@
+import {
+  computeTeamIndexMap,
+  findNearestLivingEnemy,
+  resolveFighterRespawnPoint,
+} from '../core/TeamConfig';
 import type { World } from '../core/World';
 import { isOutsideBlastZone } from '../physics/CollisionSystem';
 import type { PlayerRuntime, Vector2 } from '../types';
@@ -6,16 +11,16 @@ export const RESPAWN_INVULNERABILITY_TICKS = 120; // 2.0s at 60 Hz
 export const RESPAWN_PLATFORM_DURATION_TICKS = 180; // 3.0s max at 60 Hz
 
 /**
- * Evaluates Blast Zone eliminations, stock removal, respawn with 120-tick
- * invulnerability on a temporary aerial platform, and deterministic match outcomes
- * (including simultaneous final-stock KO -> DRAW).
+ * Evaluates Blast Zone eliminations, KO attribution, stock removal, staggered team
+ * respawns with 120-tick invulnerability, and Team Victory condition (match ends
+ * only when ALL fighters of a team reach 0 stocks).
  */
 export function resolveBlastZonesAndMatchOutcome(world: World): void {
   const bz = world.arena.blastZones;
   const eliminatedThisTick: PlayerRuntime[] = [];
 
   for (const player of world.players) {
-    if (player.currentAction === 'ko') {
+    if (player.currentAction === 'ko' || player.eliminated) {
       continue;
     }
     if (isOutsideBlastZone(player.physics.position, bz)) {
@@ -27,9 +32,20 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     return;
   }
 
+  const teamIndices = computeTeamIndexMap(world.players);
+
   for (const player of eliminatedThisTick) {
     const koPos = { x: player.physics.position.x, y: player.physics.position.y };
     const blastDir = computeInwardBlastDirection(koPos, bz);
+
+    // Credit KO to last attacker (if enemy)
+    if (player.lastHitById !== null) {
+      const killer = world.getPlayerById(player.lastHitById);
+      if (killer && killer.team !== player.team) {
+        killer.stats.kos += 1;
+      }
+      player.lastHitById = null;
+    }
 
     player.combat.stocks = Math.max(0, player.combat.stocks - 1);
     player.combat.activeAttack = null;
@@ -51,51 +67,67 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     });
 
     if (player.combat.stocks > 0) {
-      respawnPlayer(world, player);
+      respawnPlayer(world, player, teamIndices.get(player.id) ?? 0);
     } else {
+      player.eliminated = true;
       player.currentAction = 'ko';
       player.physics.velocity.x = 0;
       player.physics.velocity.y = 0;
     }
   }
 
-  const [p1, p2] = world.players;
-  if (p1.combat.stocks <= 0 && p2.combat.stocks <= 0) {
+  const blueAlive = world.players.some((p) => p.team === 'blue' && p.combat.stocks > 0);
+  const redAlive = world.players.some((p) => p.team === 'red' && p.combat.stocks > 0);
+
+  if (!blueAlive && !redAlive) {
     world.phase = 'finished';
     world.outcome = 'draw';
     world.winnerId = null;
+    world.winnerTeam = null;
     world.emitEvent({
       type: 'match_ended',
       tick: world.tick,
       outcome: 'draw',
       winnerId: null,
+      winnerTeam: null,
     });
-  } else if (p1.combat.stocks <= 0) {
+  } else if (!blueAlive) {
+    const isClassic1v1 = world.players.length === 2;
     world.phase = 'finished';
-    world.outcome = 'p2_win';
-    world.winnerId = 2;
+    world.outcome = isClassic1v1 ? 'p2_win' : 'red_win';
+    world.winnerId = isClassic1v1 ? 2 : null;
+    world.winnerTeam = 'red';
     world.emitEvent({
       type: 'match_ended',
       tick: world.tick,
-      outcome: 'p2_win',
-      winnerId: 2,
+      outcome: world.outcome,
+      winnerId: world.winnerId,
+      winnerTeam: 'red',
     });
-  } else if (p2.combat.stocks <= 0) {
+  } else if (!redAlive) {
+    const isClassic1v1 = world.players.length === 2;
     world.phase = 'finished';
-    world.outcome = 'p1_win';
-    world.winnerId = 1;
+    world.outcome = isClassic1v1 ? 'p1_win' : 'blue_win';
+    world.winnerId = isClassic1v1 ? 1 : null;
+    world.winnerTeam = 'blue';
     world.emitEvent({
       type: 'match_ended',
       tick: world.tick,
-      outcome: 'p1_win',
-      winnerId: 1,
+      outcome: world.outcome,
+      winnerId: world.winnerId,
+      winnerTeam: 'blue',
     });
   }
 }
 
-function respawnPlayer(world: World, player: PlayerRuntime): void {
-  const respawnPoint = world.arena.respawnPoints[player.id - 1]!;
-  const opponent = world.players[player.id === 1 ? 1 : 0]!;
+function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number): void {
+  const respawnPoint = resolveFighterRespawnPoint(
+    world.arena,
+    player.team,
+    indexInTeam,
+    world.players.length
+  );
+  const nearestEnemy = findNearestLivingEnemy(world.players, player, world.friendlyFire);
 
   player.physics.position.x = respawnPoint.x;
   player.physics.position.y = respawnPoint.y;
@@ -108,7 +140,13 @@ function respawnPlayer(world: World, player: PlayerRuntime): void {
   player.physics.fastFalling = false;
   player.physics.dropThroughTicks = 0;
   player.physics.jumpsRemaining = player.profile.maxJumps;
-  player.physics.facing = opponent.physics.position.x >= respawnPoint.x ? 1 : -1;
+  player.physics.facing = nearestEnemy
+    ? nearestEnemy.physics.position.x >= respawnPoint.x
+      ? 1
+      : -1
+    : player.team === 'blue'
+      ? 1
+      : -1;
 
   player.combat.damage = 0;
   player.combat.invulnerabilityTicks = RESPAWN_INVULNERABILITY_TICKS;
@@ -147,7 +185,8 @@ function computeInwardBlastDirection(
 
 export function syncPlayerActionAndSpriteStates(world: World): void {
   for (const player of world.players) {
-    if (player.combat.stocks <= 0) {
+    if (player.combat.stocks <= 0 || player.eliminated) {
+      player.eliminated = true;
       player.currentAction = 'ko';
       player.animationState = 'HURT';
       continue;

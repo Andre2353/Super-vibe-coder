@@ -1,3 +1,4 @@
+import { canTeamDamageTeam } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import {
   getPlayerCenter,
@@ -25,6 +26,7 @@ import { evaluatePlayerHurtbox } from './HurtboxSystem';
 
 export const REFLECT_SPEED_MULTIPLIER = 1.25;
 export const DEFAULT_AIM_TILT_DEG = 22;
+export const MAX_GLOBAL_PROJECTILES = 18;
 
 export function getProjectileAABB(proj: ProjectileRuntime): AABB {
   return {
@@ -86,12 +88,16 @@ export function spawnSpecialProjectiles(
   aimY: -1 | 0 | 1
 ): boolean {
   const currentActive = countActiveProjectilesForPlayer(world, player.id);
-  if (currentActive >= spec.maxActivePerPlayer) {
+  const globalActive = world.projectiles.reduce((acc, p) => (p.active ? acc + 1 : acc), 0);
+  if (currentActive >= spec.maxActivePerPlayer || globalActive >= MAX_GLOBAL_PROJECTILES) {
     return false;
   }
 
   const facing = player.combat.activeSpecial?.facing ?? player.physics.facing;
-  const slotsAvailable = Math.max(1, spec.maxActivePerPlayer - currentActive);
+  const slotsAvailable = Math.min(
+    Math.max(1, spec.maxActivePerPlayer - currentActive),
+    Math.max(1, MAX_GLOBAL_PROJECTILES - globalActive)
+  );
   const spawnCount = Math.min(spec.count, slotsAvailable);
 
   const tiltDeg = aimY * (spec.aimTiltDeg || DEFAULT_AIM_TILT_DEG);
@@ -120,6 +126,7 @@ export function spawnSpecialProjectiles(
     const proj: ProjectileRuntime = {
       id: world.allocateProjectileId(),
       ownerId: player.id,
+      ownerTeam: player.team,
       archetype: spec.archetype,
       shape: spec.shape,
       position: { x: spawnOrigin.x, y: spawnOrigin.y },
@@ -210,11 +217,12 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       continue;
     }
 
-    const opponent = world.players[proj.ownerId === 1 ? 1 : 0];
-
-    // 1. Homing soft turn toward live opponent center
-    if (proj.archetype === 'homing' && opponent.currentAction !== 'ko') {
-      steerHomingProjectile(proj, getPlayerCenter(opponent), fixedDt);
+    // 1. Homing soft turn toward nearest living enemy
+    if (proj.archetype === 'homing') {
+      const homingTarget = findHomingTarget(world, proj);
+      if (homingTarget) {
+        steerHomingProjectile(proj, getPlayerCenter(homingTarget), fixedDt);
+      }
     }
 
     // 2. Ballistic gravity & integration
@@ -251,112 +259,133 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       continue;
     }
 
-    // 5. Opponent interactions: Shield Reflect -> Melee Clash -> Swept Hurtbox Hit
-    if (opponent.currentAction === 'ko') {
-      continue;
-    }
-
-    const hurt = evaluatePlayerHurtbox(opponent);
-    const expandedHurt: AABB = {
-      x: hurt.current.x - proj.width * 0.5,
-      y: hurt.current.y - proj.height * 0.5,
-      width: hurt.current.width + proj.width,
-      height: hurt.current.height + proj.height,
-    };
-
-    const hitsOpponent = segmentIntersectsAABB(
-      proj.previousPosition,
-      proj.position,
-      expandedHurt
-    );
-
-    // 5a. Shield Reflection (e.g., Cavalheiro Avanço de Escudo)
-    if (hitsOpponent && opponent.combat.reflectActiveTicks > 0 && proj.archetype !== 'zone') {
-      proj.ownerId = opponent.id;
-      proj.velocity.x = -proj.velocity.x * REFLECT_SPEED_MULTIPLIER;
-      proj.velocity.y = -proj.velocity.y * REFLECT_SPEED_MULTIPLIER;
-      proj.reflected = true;
-      proj.lifeTicks = Math.max(proj.lifeTicks, Math.round(proj.maxLifeTicks * 0.75));
-      proj.hitTargets.length = 0;
-      world.emitEvent({
-        type: 'projectile_reflected',
-        tick: world.tick,
-        projectileId: proj.id,
-        newOwnerId: opponent.id,
-        position: { x: proj.position.x, y: proj.position.y },
-      });
-      continue;
-    }
-
-    // 5b. Melee Clash (light clashable projectiles destroyed by opponent melee hitbox)
-    if (proj.clashable) {
-      const oppHitbox = evaluatePlayerActiveHitbox(opponent);
-      if (oppHitbox && intersectsAABB(getProjectileAABB(proj), oppHitbox.current)) {
-        proj.active = false;
-        world.emitEvent({
-          type: 'projectile_clashed',
-          tick: world.tick,
-          projectileId: proj.id,
-          position: { x: proj.position.x, y: proj.position.y },
-          color: proj.color,
-        });
+    // 5. Evaluate interactions against all living fighters respecting team & friendlyFire
+    for (const target of world.players) {
+      if (!proj.active) break;
+      if (target.id === proj.ownerId || target.currentAction === 'ko' || target.eliminated) {
         continue;
       }
-    }
 
-    // 5c. Hurtbox Hit Resolution (Swept anti-tunneling)
-    if (!hitsOpponent || hurt.invulnerable || proj.hitTargets.includes(opponent.id)) {
-      continue;
-    }
+      const isEnemy = target.team !== proj.ownerTeam;
+      const hurt = evaluatePlayerHurtbox(target);
+      const expandedHurt: AABB = {
+        x: hurt.current.x - proj.width * 0.5,
+        y: hurt.current.y - proj.height * 0.5,
+        width: hurt.current.width + proj.width,
+        height: hurt.current.height + proj.height,
+      };
 
-    proj.hitTargets.push(opponent.id);
-    const newDamage = applyPercentageDamage(opponent.combat.damage, proj.damage);
-    opponent.combat.damage = newDamage;
+      const hitsTarget = segmentIntersectsAABB(
+        proj.previousPosition,
+        proj.position,
+        expandedHurt
+      );
 
-    const facing = proj.velocity.x !== 0 ? (proj.velocity.x > 0 ? 1 : -1) : opponent.physics.facing === 1 ? -1 : 1;
-    const launchSpeed = calculateLaunchSpeed(
-      proj.baseKB,
-      newDamage,
-      proj.kbScaling,
-      opponent.profile.weight
-    );
-    const launchVector = calculateLaunchVector(launchSpeed, proj.launchAngle, facing);
-    const hitstunTicks = calculateHitstunTicks(launchSpeed);
+      // 5a. Shield Reflection (only reflects enemy projectiles -> converts to defender's team)
+      if (hitsTarget && isEnemy && target.combat.reflectActiveTicks > 0 && proj.archetype !== 'zone') {
+        proj.ownerId = target.id;
+        proj.ownerTeam = target.team;
+        proj.velocity.x = -proj.velocity.x * REFLECT_SPEED_MULTIPLIER;
+        proj.velocity.y = -proj.velocity.y * REFLECT_SPEED_MULTIPLIER;
+        proj.reflected = true;
+        proj.lifeTicks = Math.max(proj.lifeTicks, Math.round(proj.maxLifeTicks * 0.75));
+        proj.hitTargets.length = 0;
+        world.emitEvent({
+          type: 'projectile_reflected',
+          tick: world.tick,
+          projectileId: proj.id,
+          newOwnerId: target.id,
+          position: { x: proj.position.x, y: proj.position.y },
+        });
+        break;
+      }
 
-    opponent.physics.velocity.x = launchVector.x;
-    opponent.physics.velocity.y = launchVector.y;
-    opponent.physics.grounded = false;
-    opponent.physics.groundedPlatformId = null;
-    opponent.physics.fastFalling = false;
+      if (!canTeamDamageTeam(proj.ownerTeam, target.team, world.friendlyFire)) {
+        continue;
+      }
 
-    opponent.combat.lastLaunchVector = launchVector;
-    opponent.combat.hitstunTicks = hitstunTicks;
-    opponent.combat.totalHitstunTicks = hitstunTicks;
-    opponent.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
-    opponent.combat.activeAttack = null;
-    opponent.combat.activeSpecial = null;
-    opponent.combat.dodgeTicksRemaining = 0;
-    opponent.combat.respawnPlatformTicks = 0;
-    opponent.combat.hurtFlashTicks = 8;
+      // 5b. Melee Clash (light clashable projectiles destroyed by enemy melee hitbox)
+      if (proj.clashable && isEnemy) {
+        const oppHitbox = evaluatePlayerActiveHitbox(target);
+        if (oppHitbox && intersectsAABB(getProjectileAABB(proj), oppHitbox.current)) {
+          proj.active = false;
+          world.emitEvent({
+            type: 'projectile_clashed',
+            tick: world.tick,
+            projectileId: proj.id,
+            position: { x: proj.position.x, y: proj.position.y },
+            color: proj.color,
+          });
+          break;
+        }
+      }
 
-    maxHitstop = Math.max(maxHitstop, proj.hitstopTicks);
+      // 5c. Hurtbox Hit Resolution (Swept anti-tunneling)
+      if (!hitsTarget || hurt.invulnerable || proj.hitTargets.includes(target.id)) {
+        continue;
+      }
 
-    world.emitEvent({
-      type: 'hit_landed',
-      tick: world.tick,
-      attackerId: proj.ownerId,
-      targetId: opponent.id,
-      attackId: 'projectile',
-      damageDealt: proj.damage,
-      resultingDamage: newDamage,
-      launchSpeed,
-      launchVector,
-      hitstopTicks: proj.hitstopTicks,
-      contactPoint: { x: proj.position.x, y: proj.position.y },
-    });
+      proj.hitTargets.push(target.id);
+      const newDamage = applyPercentageDamage(target.combat.damage, proj.damage);
+      target.combat.damage = newDamage;
+      target.lastHitById = proj.ownerId;
+      const owner = world.getPlayerById(proj.ownerId);
+      if (owner) {
+        owner.stats.damageDealt += proj.damage;
+      }
 
-    if (!proj.pierce && proj.archetype !== 'zone') {
-      proj.active = false;
+      const facing =
+        proj.velocity.x !== 0
+          ? proj.velocity.x > 0
+            ? 1
+            : -1
+          : target.physics.facing === 1
+            ? -1
+            : 1;
+      const launchSpeed = calculateLaunchSpeed(
+        proj.baseKB,
+        newDamage,
+        proj.kbScaling,
+        target.profile.weight
+      );
+      const launchVector = calculateLaunchVector(launchSpeed, proj.launchAngle, facing);
+      const hitstunTicks = calculateHitstunTicks(launchSpeed);
+
+      target.physics.velocity.x = launchVector.x;
+      target.physics.velocity.y = launchVector.y;
+      target.physics.grounded = false;
+      target.physics.groundedPlatformId = null;
+      target.physics.fastFalling = false;
+
+      target.combat.lastLaunchVector = launchVector;
+      target.combat.hitstunTicks = hitstunTicks;
+      target.combat.totalHitstunTicks = hitstunTicks;
+      target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
+      target.combat.activeAttack = null;
+      target.combat.activeSpecial = null;
+      target.combat.dodgeTicksRemaining = 0;
+      target.combat.respawnPlatformTicks = 0;
+      target.combat.hurtFlashTicks = 8;
+
+      maxHitstop = Math.max(maxHitstop, proj.hitstopTicks);
+
+      world.emitEvent({
+        type: 'hit_landed',
+        tick: world.tick,
+        attackerId: proj.ownerId,
+        targetId: target.id,
+        attackId: 'projectile',
+        damageDealt: proj.damage,
+        resultingDamage: newDamage,
+        launchSpeed,
+        launchVector,
+        hitstopTicks: proj.hitstopTicks,
+        contactPoint: { x: proj.position.x, y: proj.position.y },
+      });
+
+      if (!proj.pierce && proj.archetype !== 'zone') {
+        proj.active = false;
+      }
     }
   }
 
@@ -366,6 +395,28 @@ export function stepProjectiles(world: World, fixedDt: number): void {
 
   // Compact inactive projectiles deterministically
   world.projectiles = world.projectiles.filter((p) => p.active);
+}
+
+function findHomingTarget(world: World, proj: ProjectileRuntime): PlayerRuntime | null {
+  let best: PlayerRuntime | null = null;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (const candidate of world.players) {
+    if (candidate.id === proj.ownerId || candidate.currentAction === 'ko' || candidate.eliminated) {
+      continue;
+    }
+    // Homing projectiles ALWAYS target enemies (never lock onto allies even with friendlyFire)
+    if (candidate.team === proj.ownerTeam) {
+      continue;
+    }
+    const dx = candidate.physics.position.x - proj.position.x;
+    const dy = candidate.physics.position.y - 40 - proj.position.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 function steerHomingProjectile(proj: ProjectileRuntime, target: Vector2, fixedDt: number): void {

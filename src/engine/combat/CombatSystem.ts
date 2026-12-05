@@ -1,4 +1,6 @@
+import { canTeamDamageTeam, findNearestLivingEnemy } from '../core/TeamConfig';
 import type { World } from '../core/World';
+import { createEmptyInputFrame } from '../input/InputManager';
 import { sweptAABBIntersects } from '../physics/CollisionSystem';
 import {
   calculateHitstunTicks,
@@ -42,13 +44,15 @@ interface PendingHitResolution {
   contactPoint: Vector2;
 }
 
+const EMPTY_INPUT = createEmptyInputFrame();
+
 export function bufferCombatInputs(
   world: World,
-  inputs: readonly [PlayerInputFrame, PlayerInputFrame]
+  inputs: readonly PlayerInputFrame[]
 ): void {
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
-    const input = inputs[i]!;
+    const input = inputs[i] ?? EMPTY_INPUT;
     const buf = player.buffer;
 
     if (buf.jumpTicks > 0) buf.jumpTicks -= 1;
@@ -73,14 +77,12 @@ export function bufferCombatInputs(
 
 export function stepPrePhysicsCombatStates(
   world: World,
-  inputs: readonly [PlayerInputFrame, PlayerInputFrame]
+  inputs: readonly PlayerInputFrame[]
 ): void {
-  const [p1, p2] = world.players;
-
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
-    const opponent = i === 0 ? p2 : p1;
-    const input = inputs[i]!;
+    const opponent = findNearestLivingEnemy(world.players, player, world.friendlyFire);
+    const input = inputs[i] ?? EMPTY_INPUT;
 
     if (player.currentAction === 'ko') {
       continue;
@@ -133,7 +135,7 @@ export function stepPrePhysicsCombatStates(
     }
 
     const moveAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    if (moveAxis === 0 && player.physics.grounded) {
+    if (moveAxis === 0 && player.physics.grounded && opponent) {
       const dx = opponent.physics.position.x - player.physics.position.x;
       if (Math.abs(dx) > 4) {
         player.physics.facing = dx >= 0 ? 1 : -1;
@@ -189,14 +191,14 @@ function startPlayerDodge(
 function startPlayerAttack(
   world: World,
   player: PlayerRuntime,
-  opponent: PlayerRuntime,
+  opponent: PlayerRuntime | null,
   input: PlayerInputFrame,
   strength: 'quick' | 'heavy'
 ): void {
   const moveAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   if (moveAxis !== 0) {
     player.physics.facing = moveAxis > 0 ? 1 : -1;
-  } else if (player.physics.grounded) {
+  } else if (player.physics.grounded && opponent) {
     const dx = opponent.physics.position.x - player.physics.position.x;
     if (Math.abs(dx) > 2) {
       player.physics.facing = dx >= 0 ? 1 : -1;
@@ -234,11 +236,15 @@ function startPlayerAttack(
 }
 
 export function resolveCombatHitsAndBlastZones(world: World): void {
-  const [p1, p2] = world.players;
   const pendingHits: PendingHitResolution[] = [];
 
   const checkPair = (attacker: PlayerRuntime, target: PlayerRuntime): void => {
-    if (attacker.currentAction === 'ko' || target.currentAction === 'ko') {
+    if (
+      attacker.id === target.id ||
+      attacker.currentAction === 'ko' ||
+      target.currentAction === 'ko' ||
+      !canTeamDamageTeam(attacker.team, target.team, world.friendlyFire)
+    ) {
       return;
     }
 
@@ -283,8 +289,13 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     pendingHits.push({ attacker, target, hitbox, contactPoint });
   };
 
-  checkPair(p1, p2);
-  checkPair(p2, p1);
+  for (const attacker of world.players) {
+    for (const target of world.players) {
+      if (attacker.id !== target.id) {
+        checkPair(attacker, target);
+      }
+    }
+  }
 
   let maxHitstopThisTick = 0;
 
@@ -300,6 +311,8 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
 
     const newDamage = applyPercentageDamage(target.combat.damage, hitbox.attack.damage);
     target.combat.damage = newDamage;
+    target.lastHitById = attacker.id;
+    attacker.stats.damageDealt += hitbox.attack.damage;
 
     const launchSpeed = calculateLaunchSpeed(
       hitbox.attack.baseKB,

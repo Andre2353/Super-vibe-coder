@@ -1,4 +1,6 @@
+import { canTeamDamageTeam, findNearestLivingEnemy } from '../core/TeamConfig';
 import type { World } from '../core/World';
+import { createEmptyInputFrame } from '../input/InputManager';
 import { sweptAABBIntersects } from '../physics/CollisionSystem';
 import {
   calculateHitstunTicks,
@@ -19,14 +21,15 @@ import { evaluatePlayerHurtbox } from './HurtboxSystem';
 import { countActiveProjectilesForPlayer, spawnSpecialProjectiles } from './ProjectileSystem';
 
 const SPECIAL_BUFFER_TICKS = 5;
+const EMPTY_INPUT = createEmptyInputFrame();
 
 export function bufferSpecialInputs(
   world: World,
-  inputs: readonly [PlayerInputFrame, PlayerInputFrame]
+  inputs: readonly PlayerInputFrame[]
 ): void {
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
-    const input = inputs[i]!;
+    const input = inputs[i] ?? EMPTY_INPUT;
     if (player.buffer.specialTicks > 0) {
       player.buffer.specialTicks -= 1;
     }
@@ -38,14 +41,12 @@ export function bufferSpecialInputs(
 
 export function stepPrePhysicsSpecialStates(
   world: World,
-  inputs: readonly [PlayerInputFrame, PlayerInputFrame]
+  inputs: readonly PlayerInputFrame[]
 ): void {
-  const [p1, p2] = world.players;
-
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
-    const opponent = i === 0 ? p2 : p1;
-    const input = inputs[i]!;
+    const opponent = findNearestLivingEnemy(world.players, player, world.friendlyFire);
+    const input = inputs[i] ?? EMPTY_INPUT;
 
     if (player.currentAction === 'ko') {
       continue;
@@ -90,13 +91,13 @@ export function stepPrePhysicsSpecialStates(
 function startPlayerSpecial(
   world: World,
   player: PlayerRuntime,
-  opponent: PlayerRuntime,
+  opponent: PlayerRuntime | null,
   input: PlayerInputFrame
 ): void {
   const moveAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   if (moveAxis !== 0) {
     player.physics.facing = moveAxis > 0 ? 1 : -1;
-  } else if (player.physics.grounded) {
+  } else if (player.physics.grounded && opponent) {
     const dx = opponent.physics.position.x - player.physics.position.x;
     if (Math.abs(dx) > 2) {
       player.physics.facing = dx >= 0 ? 1 : -1;
@@ -227,85 +228,90 @@ export function evaluateActiveSpecialHitbox(
 }
 
 export function resolveMeleeSpecialHits(world: World): void {
-  const [p1, p2] = world.players;
-  const pairs: Array<[PlayerRuntime, PlayerRuntime]> = [
-    [p1, p2],
-    [p2, p1],
-  ];
-
   let maxHitstop = 0;
 
-  for (const [attacker, target] of pairs) {
-    if (attacker.currentAction === 'ko' || target.currentAction === 'ko') continue;
-
+  for (const attacker of world.players) {
+    if (attacker.currentAction === 'ko') continue;
     const hitbox = evaluateActiveSpecialHitbox(attacker);
     if (!hitbox) continue;
 
-    const hurt = evaluatePlayerHurtbox(target);
-    if (hurt.invulnerable) continue;
+    for (const target of world.players) {
+      if (
+        attacker.id === target.id ||
+        target.currentAction === 'ko' ||
+        !canTeamDamageTeam(attacker.team, target.team, world.friendlyFire)
+      ) {
+        continue;
+      }
 
-    const hitSet = world.hitRegistry.get(hitbox.instanceId);
-    if (hitSet?.has(target.id)) continue;
+      const hurt = evaluatePlayerHurtbox(target);
+      if (hurt.invulnerable) continue;
 
-    const hitDetected =
-      sweptAABBIntersects(hitbox.previous, hitbox.current, hurt.current) ||
-      sweptAABBIntersects(hurt.previous, hurt.current, hitbox.current);
-    if (!hitDetected) continue;
+      const hitSet = world.hitRegistry.get(hitbox.instanceId);
+      if (hitSet?.has(target.id)) continue;
 
-    let setRef = world.hitRegistry.get(hitbox.instanceId);
-    if (!setRef) {
-      setRef = new Set<PlayerSlot>();
-      world.hitRegistry.set(hitbox.instanceId, setRef);
+      const hitDetected =
+        sweptAABBIntersects(hitbox.previous, hitbox.current, hurt.current) ||
+        sweptAABBIntersects(hurt.previous, hurt.current, hitbox.current);
+      if (!hitDetected) continue;
+
+      let setRef = world.hitRegistry.get(hitbox.instanceId);
+      if (!setRef) {
+        setRef = new Set<PlayerSlot>();
+        world.hitRegistry.set(hitbox.instanceId, setRef);
+      }
+      setRef.add(target.id);
+
+      const special = attacker.profile.special;
+      const newDamage = applyPercentageDamage(target.combat.damage, special.damage);
+      target.combat.damage = newDamage;
+      target.lastHitById = attacker.id;
+      attacker.stats.damageDealt += special.damage;
+
+      const launchSpeed = calculateLaunchSpeed(
+        special.baseKB,
+        newDamage,
+        special.kbScaling,
+        target.profile.weight
+      );
+      const launchVector = calculateLaunchVector(launchSpeed, special.launchAngle, hitbox.facing);
+      const hitstunTicks = calculateHitstunTicks(launchSpeed);
+
+      target.physics.velocity.x = launchVector.x;
+      target.physics.velocity.y = launchVector.y;
+      target.physics.grounded = false;
+      target.physics.groundedPlatformId = null;
+      target.physics.fastFalling = false;
+
+      target.combat.lastLaunchVector = launchVector;
+      target.combat.hitstunTicks = hitstunTicks;
+      target.combat.totalHitstunTicks = hitstunTicks;
+      target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
+      target.combat.activeAttack = null;
+      target.combat.activeSpecial = null;
+      target.combat.dodgeTicksRemaining = 0;
+      target.combat.respawnPlatformTicks = 0;
+      target.combat.hurtFlashTicks = 8;
+
+      maxHitstop = Math.max(maxHitstop, special.hitstopTicks);
+
+      world.emitEvent({
+        type: 'hit_landed',
+        tick: world.tick,
+        attackerId: attacker.id,
+        targetId: target.id,
+        attackId: 'special',
+        damageDealt: special.damage,
+        resultingDamage: newDamage,
+        launchSpeed,
+        launchVector,
+        hitstopTicks: special.hitstopTicks,
+        contactPoint: {
+          x: (hitbox.current.x + hitbox.current.width * 0.5 + hurt.current.x + hurt.current.width * 0.5) * 0.5,
+          y: (hitbox.current.y + hitbox.current.height * 0.5 + hurt.current.y + hurt.current.height * 0.5) * 0.5,
+        },
+      });
     }
-    setRef.add(target.id);
-
-    const special = attacker.profile.special;
-    const newDamage = applyPercentageDamage(target.combat.damage, special.damage);
-    target.combat.damage = newDamage;
-
-    const launchSpeed = calculateLaunchSpeed(
-      special.baseKB,
-      newDamage,
-      special.kbScaling,
-      target.profile.weight
-    );
-    const launchVector = calculateLaunchVector(launchSpeed, special.launchAngle, hitbox.facing);
-    const hitstunTicks = calculateHitstunTicks(launchSpeed);
-
-    target.physics.velocity.x = launchVector.x;
-    target.physics.velocity.y = launchVector.y;
-    target.physics.grounded = false;
-    target.physics.groundedPlatformId = null;
-    target.physics.fastFalling = false;
-
-    target.combat.lastLaunchVector = launchVector;
-    target.combat.hitstunTicks = hitstunTicks;
-    target.combat.totalHitstunTicks = hitstunTicks;
-    target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
-    target.combat.activeAttack = null;
-    target.combat.activeSpecial = null;
-    target.combat.dodgeTicksRemaining = 0;
-    target.combat.respawnPlatformTicks = 0;
-    target.combat.hurtFlashTicks = 8;
-
-    maxHitstop = Math.max(maxHitstop, special.hitstopTicks);
-
-    world.emitEvent({
-      type: 'hit_landed',
-      tick: world.tick,
-      attackerId: attacker.id,
-      targetId: target.id,
-      attackId: 'special',
-      damageDealt: special.damage,
-      resultingDamage: newDamage,
-      launchSpeed,
-      launchVector,
-      hitstopTicks: special.hitstopTicks,
-      contactPoint: {
-        x: (hitbox.current.x + hitbox.current.width * 0.5 + hurt.current.x + hurt.current.width * 0.5) * 0.5,
-        y: (hitbox.current.y + hitbox.current.height * 0.5 + hurt.current.y + hurt.current.height * 0.5) * 0.5,
-      },
-    });
   }
 
   if (maxHitstop > 0) {
