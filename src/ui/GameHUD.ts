@@ -4,15 +4,20 @@ import type { MatchHudSnapshot, PlayerHudSnapshot } from '../engine/types';
 interface PlayerCardRefs {
   root: HTMLElement;
   portrait: HTMLImageElement;
+  slotTag: HTMLElement;
   name: HTMLElement;
   damage: HTMLElement;
   stocks: HTMLElement;
   badge: HTMLElement;
+  specialLabel: HTMLElement;
+  specialBarFill: HTMLElement;
   lastPortrait: string;
+  lastSlotTag: string;
   lastName: string;
   lastDamage: number;
   lastStocksKey: string;
   lastInvuln: boolean;
+  lastSpecialKey: string;
 }
 
 /**
@@ -166,7 +171,21 @@ export class GameHUD {
     stocks.className = 'hud-card__stocks';
     stocks.setAttribute('aria-label', `Stocks de P${slot}`);
 
-    info.append(headerLine, stocks);
+    const specialWrap = document.createElement('div');
+    specialWrap.className = 'hud-card__special';
+
+    const specialLabel = document.createElement('span');
+    specialLabel.className = 'hud-card__special-label';
+
+    const specialBar = document.createElement('div');
+    specialBar.className = 'hud-card__special-bar';
+
+    const specialBarFill = document.createElement('div');
+    specialBarFill.className = 'hud-card__special-fill';
+    specialBar.appendChild(specialBarFill);
+    specialWrap.append(specialLabel, specialBar);
+
+    info.append(headerLine, stocks, specialWrap);
 
     const damage = document.createElement('div');
     damage.className = 'hud-card__damage';
@@ -178,19 +197,30 @@ export class GameHUD {
     return {
       root,
       portrait,
+      slotTag: tag,
       name,
       damage,
       stocks,
       badge,
+      specialLabel,
+      specialBarFill,
       lastPortrait: '',
+      lastSlotTag: `P${slot}`,
       lastName: '',
       lastDamage: -1,
       lastStocksKey: '',
       lastInvuln: false,
+      lastSpecialKey: '',
     };
   }
 
   private updatePlayerCard(refs: PlayerCardRefs, snap: PlayerHudSnapshot): void {
+    const slotText = snap.isCpu ? 'CPU' : `P${snap.id}`;
+    if (slotText !== refs.lastSlotTag) {
+      refs.lastSlotTag = slotText;
+      refs.slotTag.textContent = slotText;
+    }
+
     if (snap.portraitUrl !== refs.lastPortrait) {
       refs.lastPortrait = snap.portraitUrl;
       refs.portrait.src = snap.portraitUrl;
@@ -210,6 +240,24 @@ export class GameHUD {
     if (snap.invulnerable !== refs.lastInvuln) {
       refs.lastInvuln = snap.invulnerable;
       refs.badge.hidden = !snap.invulnerable;
+    }
+
+    const ratio =
+      snap.specialMaxCooldownTicks > 0
+        ? Math.max(0, Math.min(1, 1 - snap.specialCooldownTicks / snap.specialMaxCooldownTicks))
+        : 1;
+    const pct = Math.round(ratio * 100);
+    const specialKey = `${snap.specialName}|${pct}|${snap.activeProjectiles}`;
+    if (specialKey !== refs.lastSpecialKey) {
+      refs.lastSpecialKey = specialKey;
+      const ready = snap.specialCooldownTicks === 0;
+      const projTag =
+        snap.maxProjectiles > 0 ? ` [${snap.activeProjectiles}/${snap.maxProjectiles}]` : '';
+      refs.specialLabel.textContent = ready
+        ? `★ ${snap.specialName}${projTag}`
+        : `${snap.specialName} ${(snap.specialCooldownTicks / 60).toFixed(1)}s`;
+      refs.specialBarFill.style.width = `${pct}%`;
+      refs.specialBarFill.dataset.ready = ready ? 'true' : 'false';
     }
 
     const stocksKey = `${snap.stocks}/${snap.maxStocks}`;

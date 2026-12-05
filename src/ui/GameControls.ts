@@ -1,13 +1,11 @@
 import { ARENAS } from '../data/arenas';
-import {
-  COMBAT_TEST_FIXTURES,
-  SELECTABLE_TEST_FIGHTER_IDS,
-} from '../data/combat-test-fixtures';
-import type { ArenaDefinition, MatchHudSnapshot } from '../engine/types';
+import { ROSTER_LIST } from '../data/roster';
+import type { ArenaDefinition, CpuDifficulty, MatchHudSnapshot } from '../engine/types';
 
 export interface GameControlsHandlers {
   onSelectArena: (arenaId: ArenaDefinition['id']) => void;
   onChangeFighter: (slot: 1 | 2, characterId: string) => void;
+  onChangeCpuDifficulty: (difficulty: CpuDifficulty) => void;
   onChangeStocks: (stocks: number) => void;
   onTogglePause: () => void;
   onRestart: () => void;
@@ -21,6 +19,7 @@ export interface GameControlsInitState {
   arenaId: ArenaDefinition['id'];
   p1Id: string;
   p2Id: string;
+  cpuDifficulty: CpuDifficulty;
   stocks: number;
   volume: number;
   muted: boolean;
@@ -37,6 +36,7 @@ export class GameControls {
   private readonly arenaSelect: HTMLSelectElement;
   private readonly p1Select: HTMLSelectElement;
   private readonly p2Select: HTMLSelectElement;
+  private readonly cpuSelect: HTMLSelectElement;
   private readonly stocksSelect: HTMLSelectElement;
   private readonly pauseBtn: HTMLButtonElement;
   private readonly restartBtn: HTMLButtonElement;
@@ -55,7 +55,7 @@ export class GameControls {
     const brand = document.createElement('div');
     brand.className = 'game-toolbar__brand';
     brand.innerHTML = `
-      <span class="game-toolbar__eyebrow">Fase 2 • Sandbox 1v1</span>
+      <span class="game-toolbar__eyebrow">4 Mapas • 16 Lutadores • CPU</span>
       <strong class="game-toolbar__title">Fantasy Smash Arena</strong>
     `;
 
@@ -69,13 +69,25 @@ export class GameControls {
       configGroup
     );
 
-    const fighterOptions = SELECTABLE_TEST_FIGHTER_IDS.map((id) => ({
-      value: id,
-      label: COMBAT_TEST_FIXTURES[id]!.displayName,
+    const fighterOptions = ROSTER_LIST.map((fighter) => ({
+      value: fighter.characterId,
+      label: fighter.displayName,
     }));
 
     this.p1Select = this.createSelect('P1', fighterOptions, init.p1Id, configGroup);
     this.p2Select = this.createSelect('P2', fighterOptions, init.p2Id, configGroup);
+
+    this.cpuSelect = this.createSelect(
+      'Modo P2',
+      [
+        { value: 'off', label: 'Humano' },
+        { value: 'easy', label: 'CPU Fácil' },
+        { value: 'medium', label: 'CPU Médio' },
+        { value: 'hard', label: 'CPU Difícil' },
+      ],
+      init.cpuDifficulty,
+      configGroup
+    );
 
     this.stocksSelect = this.createSelect(
       'Stocks',
@@ -129,14 +141,14 @@ export class GameControls {
     this.helpBarElement.innerHTML = `
       <div class="controls-guide__block">
         <strong class="controls-guide__p1">P1</strong>
-        <span>Mover: <kbd>A</kbd><kbd>D</kbd> • Pular: <kbd>W</kbd> • Descer: <kbd>S</kbd>+<kbd>W</kbd> • Rápido: <kbd>F</kbd> • Forte: <kbd>G</kbd> • Esquiva: <kbd>Shift</kbd></span>
+        <span>Mover: <kbd>A</kbd><kbd>D</kbd> • Pulo: <kbd>W</kbd> • Rápido: <kbd>F</kbd> • Forte: <kbd>G</kbd> • Especial (Mira <kbd>W</kbd>/<kbd>S</kbd>): <kbd>H</kbd> • Esquiva: <kbd>Shift</kbd></span>
       </div>
       <div class="controls-guide__block">
         <strong class="controls-guide__p2">P2</strong>
-        <span>Mover: <kbd>←</kbd><kbd>→</kbd> • Pular: <kbd>↑</kbd> • Descer: <kbd>↓</kbd>+<kbd>↑</kbd> • Rápido: <kbd>J</kbd> • Forte: <kbd>K</kbd> • Esquiva: <kbd>Enter</kbd>/<kbd>;</kbd></span>
+        <span>Mover: <kbd>←</kbd><kbd>→</kbd> • Pulo: <kbd>↑</kbd> • Rápido: <kbd>J</kbd> • Forte: <kbd>K</kbd> • Especial (Mira <kbd>↑</kbd>/<kbd>↓</kbd>): <kbd>L</kbd> • Esquiva: <kbd>Enter</kbd>/<kbd>;</kbd></span>
       </div>
       <div class="controls-guide__block controls-guide__block--meta">
-        <span>Inspeção Hitbox/Hurtbox: <kbd>F3</kbd></span>
+        <span>Hitboxes/Projéteis: <kbd>F3</kbd></span>
       </div>
     `;
 
@@ -152,6 +164,10 @@ export class GameControls {
     this.bind(this.p2Select, 'change', () => {
       handlers.onChangeFighter(2, this.p2Select.value);
       this.p2Select.blur();
+    });
+    this.bind(this.cpuSelect, 'change', () => {
+      handlers.onChangeCpuDifficulty(this.cpuSelect.value as CpuDifficulty);
+      this.cpuSelect.blur();
     });
     this.bind(this.stocksSelect, 'change', () => {
       handlers.onChangeStocks(Number(this.stocksSelect.value));
