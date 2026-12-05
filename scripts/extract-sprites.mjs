@@ -332,49 +332,122 @@ function removeBackgroundAndAntiFringe(cellRgba, width, height) {
     }
   }
 
-  // Anti-fringing pass: clean JPEG white ringing on pixels directly touching exterior transparency
-  const fringeIndices = [];
+  // Two-pass surgical border halo decontamination (removes JPEG white/gray fringe completely)
+  for (let pass = 0; pass < 2; pass++) {
+    const toClear = [];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x;
+        if (out[idx * 4 + 3] === 0) continue;
+
+        const touchesTransparent =
+          (x > 0 && out[(idx - 1) * 4 + 3] === 0) ||
+          (x + 1 < width && out[(idx + 1) * 4 + 3] === 0) ||
+          (y > 0 && out[(idx - width) * 4 + 3] === 0) ||
+          (y + 1 < height && out[(idx + width) * 4 + 3] === 0);
+
+        if (!touchesTransparent) continue;
+
+        const off = idx * 4;
+        const { luma, chroma } = computeLumaAndChroma(out[off], out[off + 1], out[off + 2]);
+        const lumaThreshold = pass === 0 ? 186 : 204;
+        const chromaThreshold = pass === 0 ? 34 : 28;
+        if (luma >= lumaThreshold && chroma <= chromaThreshold) {
+          toClear.push(idx);
+        }
+      }
+    }
+    for (const idx of toClear) {
+      out[idx * 4 + 3] = 0;
+    }
+  }
+
+  // Eliminate isolated noise islands (< 6 opaque pixels)
+  removeSmallIslands(out, width, height, 6);
+
+  return out;
+}
+
+function removeSmallIslands(rgba, width, height, minIslandSize) {
+  const total = width * height;
+  const seen = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  const component = [];
+
+  for (let start = 0; start < total; start++) {
+    if (seen[start] || rgba[start * 4 + 3] === 0) continue;
+    let head = 0;
+    let tail = 0;
+    component.length = 0;
+    seen[start] = 1;
+    queue[tail++] = start;
+
+    while (head < tail) {
+      const idx = queue[head++];
+      component.push(idx);
+      const x = idx % width;
+      const y = (idx - x) / width;
+
+      const neighbors = [];
+      if (x > 0) neighbors.push(idx - 1);
+      if (x + 1 < width) neighbors.push(idx + 1);
+      if (y > 0) neighbors.push(idx - width);
+      if (y + 1 < height) neighbors.push(idx + width);
+
+      for (const n of neighbors) {
+        if (!seen[n] && rgba[n * 4 + 3] > 0) {
+          seen[n] = 1;
+          queue[tail++] = n;
+        }
+      }
+    }
+
+    if (component.length < minIslandSize) {
+      for (const idx of component) {
+        rgba[idx * 4 + 3] = 0;
+      }
+    }
+  }
+}
+
+function applyPixelOutline(rgba, width, height) {
+  const outlineMask = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const idx = y * width + x;
-      if (isBg[idx]) continue;
-
-      const touchesTransparent =
-        (x > 0 && isBg[idx - 1]) ||
-        (x + 1 < width && isBg[idx + 1]) ||
-        (y > 0 && isBg[idx - width]) ||
-        (y + 1 < height && isBg[idx + width]);
-
-      if (!touchesTransparent) continue;
-
-      const off = idx * 4;
-      const r = out[off];
-      const g = out[off + 1];
-      const b = out[off + 2];
-      const { luma, chroma } = computeLumaAndChroma(r, g, b);
-
-      if (luma >= 205 && chroma <= 24) {
-        fringeIndices.push({ idx, luma, chroma });
+      const alpha = rgba[idx * 4 + 3];
+      // Crisp 1-bit alpha threshold
+      if (alpha < 128) {
+        rgba[idx * 4 + 3] = 0;
+      } else {
+        rgba[idx * 4 + 3] = 255;
       }
     }
   }
 
-  for (const { idx, luma } of fringeIndices) {
-    const off = idx * 4;
-    if (luma >= 224) {
-      // Pure JPEG halo fringe
-      out[off + 3] = 0;
-    } else {
-      // Softly attenuate neutral light fringe and decontaminate white bleed
-      const factor = Math.max(0.2, (224 - luma) / 24);
-      out[off] = Math.max(0, Math.round((out[off] - 255 * (1 - factor)) / factor));
-      out[off + 1] = Math.max(0, Math.round((out[off + 1] - 255 * (1 - factor)) / factor));
-      out[off + 2] = Math.max(0, Math.round((out[off + 2] - 255 * (1 - factor)) / factor));
-      out[off + 3] = Math.round(255 * factor);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x;
+      if (rgba[idx * 4 + 3] !== 0) continue;
+      const touchesOpaque =
+        (x > 0 && rgba[(idx - 1) * 4 + 3] === 255) ||
+        (x + 1 < width && rgba[(idx + 1) * 4 + 3] === 255) ||
+        (y > 0 && rgba[(idx - width) * 4 + 3] === 255) ||
+        (y + 1 < height && rgba[(idx + width) * 4 + 3] === 255);
+      if (touchesOpaque) {
+        outlineMask[idx] = 1;
+      }
     }
   }
 
-  return out;
+  for (let i = 0; i < outlineMask.length; i++) {
+    if (!outlineMask[i]) continue;
+    const off = i * 4;
+    rgba[off] = 0x12;
+    rgba[off + 1] = 0x0e;
+    rgba[off + 2] = 0x1a;
+    rgba[off + 3] = 255;
+  }
 }
 
 function findOpaqueBoundingBox(rgba, width, height) {
@@ -448,6 +521,9 @@ async function normalizePoseToFrame(croppedRgba, bboxW, bboxH) {
     resized.copy(frame, dstRow, srcRow, srcRow + scaledW * 4);
   }
 
+  // Apply crisp 1px dark #120e1a pixel-art outline after nearest resize
+  applyPixelOutline(frame, FRAME_SIZE, FRAME_SIZE);
+
   return { frame, scaledW, scaledH, offsetX, offsetY };
 }
 
@@ -472,24 +548,22 @@ async function generatePortrait(idleCroppedRgba, bboxW, bboxH, outPath) {
       kernel: sharp.kernel.nearest,
       fit: 'fill',
     })
-    .png()
+    .raw()
     .toBuffer();
 
-  await sharp({
-    create: {
-      width: PORTRAIT_SIZE,
-      height: PORTRAIT_SIZE,
-      channels: 4,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    },
+  const portraitBuf = Buffer.alloc(PORTRAIT_SIZE * PORTRAIT_SIZE * 4, 0);
+  const offX = Math.floor((PORTRAIT_SIZE - scaledW) / 2);
+  const offY = Math.floor((PORTRAIT_SIZE - scaledH) / 2);
+  for (let y = 0; y < scaledH; y++) {
+    const srcRow = y * scaledW * 4;
+    const dstRow = ((offY + y) * PORTRAIT_SIZE + offX) * 4;
+    resized.copy(portraitBuf, dstRow, srcRow, srcRow + scaledW * 4);
+  }
+  applyPixelOutline(portraitBuf, PORTRAIT_SIZE, PORTRAIT_SIZE);
+
+  await sharp(portraitBuf, {
+    raw: { width: PORTRAIT_SIZE, height: PORTRAIT_SIZE, channels: 4 },
   })
-    .composite([
-      {
-        input: resized,
-        left: Math.floor((PORTRAIT_SIZE - scaledW) / 2),
-        top: Math.floor((PORTRAIT_SIZE - scaledH) / 2),
-      },
-    ])
     .png()
     .toFile(outPath);
 }
