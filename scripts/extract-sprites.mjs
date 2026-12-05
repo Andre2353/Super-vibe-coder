@@ -332,6 +332,9 @@ function removeBackgroundAndAntiFringe(cellRgba, width, height) {
     }
   }
 
+  // Remove enclosed pure-white JPEG paper pockets trapped inside bow strings, limbs, and weapons
+  removeEnclosedPaperPockets(out, width, height);
+
   // Two-pass surgical border halo decontamination (removes JPEG white/gray fringe completely)
   for (let pass = 0; pass < 2; pass++) {
     const toClear = [];
@@ -366,6 +369,60 @@ function removeBackgroundAndAntiFringe(cellRgba, width, height) {
   removeSmallIslands(out, width, height, 6);
 
   return out;
+}
+
+function removeEnclosedPaperPockets(rgba, width, height) {
+  const total = width * height;
+  const seen = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  const component = [];
+
+  const isPurePaperWhite = (idx) => {
+    const off = idx * 4;
+    if (rgba[off + 3] === 0) return false;
+    const { luma, chroma } = computeLumaAndChroma(rgba[off], rgba[off + 1], rgba[off + 2]);
+    return luma >= 238 && chroma <= 12;
+  };
+
+  for (let start = 0; start < total; start++) {
+    if (seen[start] || !isPurePaperWhite(start)) continue;
+    let head = 0;
+    let tail = 0;
+    component.length = 0;
+    seen[start] = 1;
+    queue[tail++] = start;
+
+    while (head < tail) {
+      const idx = queue[head++];
+      component.push(idx);
+      const x = idx % width;
+      const y = (idx - x) / width;
+
+      if (x > 0 && !seen[idx - 1] && isPurePaperWhite(idx - 1)) {
+        seen[idx - 1] = 1;
+        queue[tail++] = idx - 1;
+      }
+      if (x + 1 < width && !seen[idx + 1] && isPurePaperWhite(idx + 1)) {
+        seen[idx + 1] = 1;
+        queue[tail++] = idx + 1;
+      }
+      if (y > 0 && !seen[idx - width] && isPurePaperWhite(idx - width)) {
+        seen[idx - width] = 1;
+        queue[tail++] = idx - width;
+      }
+      if (y + 1 < height && !seen[idx + width] && isPurePaperWhite(idx + width)) {
+        seen[idx + width] = 1;
+        queue[tail++] = idx + width;
+      }
+    }
+
+    // Clear contiguous trapped white background holes (>= 8px); small bright specular highlights stay intact
+    if (component.length >= 8) {
+      for (const idx of component) {
+        rgba[idx * 4 + 3] = 0;
+      }
+    }
+  }
 }
 
 function removeSmallIslands(rgba, width, height, minIslandSize) {

@@ -59,19 +59,7 @@ export class SpriteRenderer {
     const entry = this.entries.get(player.characterId);
     const img = this.ensureImageLoaded(player.characterId);
     const pose = computeProceduralPose(player, worldTick, inHitstop);
-
-    // Subtle team-colored identification ring under feet when duplicate characters exist
-    if (isDuplicateCharacter) {
-      const ringColor = player.team === 'blue' ? '#44d6e8' : '#ff5548';
-      const cx = Math.round(interpolatedFeet.x);
-      const cy = Math.round(interpolatedFeet.y);
-      ctx.save();
-      ctx.fillStyle = '#120e1a';
-      ctx.fillRect(cx - 20, cy - 2, 40, 6);
-      ctx.fillStyle = ringColor;
-      ctx.fillRect(cx - 18, cy, 36, 2);
-      ctx.restore();
-    }
+    void isDuplicateCharacter;
 
     if (!entry || !img || !img.complete || img.naturalWidth === 0) {
       // Fallback silhouette while image finishes initial decode

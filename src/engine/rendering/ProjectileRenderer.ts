@@ -35,17 +35,17 @@ function renderPlayerSpecialAuras(
   const pos = player.physics.position;
   const facing = player.physics.facing;
 
-  // Cast/Muzzle flash during startup
+  // Crisp 4-point pixel starburst muzzle flash during special startup
   if (player.combat.castFlashTicks > 0) {
-    const mx = Math.round(pos.x + facing * 30);
+    const mx = Math.round(pos.x + facing * 34);
     const my = Math.round(pos.y - 44);
-    const radius = 10 + (player.combat.castFlashTicks % 3) * 4;
+    const arm = 6 + (player.combat.castFlashTicks % 3) * 2;
     ctx.save();
-    ctx.globalAlpha = 0.78;
     ctx.fillStyle = player.profile.accentColor;
-    ctx.fillRect(mx - radius, my - radius, radius * 2, radius * 2);
+    ctx.fillRect(mx - arm, my - 2, arm * 2, 4);
+    ctx.fillRect(mx - 2, my - arm, 4, arm * 2);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(mx - Math.round(radius * 0.45), my - Math.round(radius * 0.45), Math.round(radius * 0.9), Math.round(radius * 0.9));
+    ctx.fillRect(mx - 2, my - 2, 4, 4);
     ctx.restore();
   }
 

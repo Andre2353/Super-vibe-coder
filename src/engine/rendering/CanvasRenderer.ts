@@ -185,18 +185,17 @@ function renderGroundedPixelShadow(
   if (surfaceY === null) return;
 
   const heightAbove = Math.max(0, surfaceY - feet.y);
-  if (heightAbove > 240) return;
+  if (heightAbove > 180) return;
 
-  const shrink = Math.max(0.32, 1 - heightAbove / 260);
-  const halfW = Math.round(22 * shrink);
+  const shrink = Math.max(0.32, 1 - heightAbove / 200);
+  const halfW = Math.round(18 * shrink);
   const cx = Math.round(feet.x);
   const sy = Math.round(surfaceY);
 
-  // Stepped 3-row pixel-art elliptical shadow (zero blur)
+  // Clean subtle 2-row grounded pixel shadow (never obscures sprite legs)
   ctx.save();
-  ctx.globalAlpha = 0.42 * shrink;
+  ctx.globalAlpha = 0.26 * shrink;
   ctx.fillStyle = '#09070f';
-  ctx.fillRect(cx - halfW + 4, sy - 2, Math.max(4, (halfW - 4) * 2), 2);
   ctx.fillRect(cx - halfW, sy, halfW * 2, 2);
   ctx.fillRect(cx - halfW + 4, sy + 2, Math.max(4, (halfW - 4) * 2), 2);
   ctx.restore();
