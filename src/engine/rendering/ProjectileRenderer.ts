@@ -117,15 +117,13 @@ function renderSingleProjectile(
     case 'orb':
     case 'flame': {
       const pulse = 1 + Math.sin(tick * 0.35 + proj.id) * 0.14;
-      const r = Math.round(proj.width * 0.5 * pulse);
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = proj.color;
-      ctx.fillRect(-r - 4, -r - 4, (r + 4) * 2, (r + 4) * 2);
-      ctx.globalAlpha = 1;
+      const r = Math.round((proj.width * 0.5 * pulse) * 0.5) * 2;
+      ctx.fillStyle = '#120e1a';
+      ctx.fillRect(-r - 2, -r - 2, (r + 2) * 2, (r + 2) * 2);
       ctx.fillStyle = proj.color;
       ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.fillStyle = proj.coreColor;
-      const inner = Math.max(4, Math.round(r * 0.52));
+      const inner = Math.max(4, Math.round(r * 0.5));
       ctx.fillRect(-inner, -inner, inner * 2, inner * 2);
       break;
     }

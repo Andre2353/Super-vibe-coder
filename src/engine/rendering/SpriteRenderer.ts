@@ -2,6 +2,7 @@ import manifestJson from '../../data/sprites-manifest.json';
 import type { FighterSpriteEntry, SpritesManifest } from '../../types/manifest';
 import { computeProceduralPose } from '../effects/AnimationController';
 import type { PlayerRuntime, Vector2 } from '../types';
+import { drawBitmapPixelText } from './PixelArtAtlas';
 
 const manifest = manifestJson as SpritesManifest;
 
@@ -57,18 +58,6 @@ export class SpriteRenderer {
     const entry = this.entries.get(player.characterId);
     const img = this.ensureImageLoaded(player.characterId);
     const pose = computeProceduralPose(player, worldTick, inHitstop);
-
-    // Draw subtle ground shadow when near a platform
-    ctx.save();
-    ctx.globalAlpha = player.physics.grounded ? 0.36 : 0.16;
-    ctx.fillStyle = '#07060b';
-    ctx.fillRect(
-      Math.round(interpolatedFeet.x - 20),
-      Math.round(interpolatedFeet.y - 3),
-      40,
-      6
-    );
-    ctx.restore();
 
     if (!entry || !img || !img.complete || img.naturalWidth === 0) {
       // Fallback silhouette while image finishes initial decode
@@ -134,10 +123,10 @@ export class SpriteRenderer {
         0,
         stateFrame.width,
         stateFrame.height,
-        -anchorPxX,
-        -anchorPxY,
-        drawW,
-        drawH
+        Math.round(-anchorPxX),
+        Math.round(-anchorPxY),
+        Math.round(drawW),
+        Math.round(drawH)
       );
     } else {
       ctx.drawImage(
@@ -146,10 +135,10 @@ export class SpriteRenderer {
         stateFrame.y,
         stateFrame.width,
         stateFrame.height,
-        -anchorPxX,
-        -anchorPxY,
-        drawW,
-        drawH
+        Math.round(-anchorPxX),
+        Math.round(-anchorPxY),
+        Math.round(drawW),
+        Math.round(drawH)
       );
     }
 
@@ -162,20 +151,26 @@ export class SpriteRenderer {
     player: PlayerRuntime,
     feet: Vector2
   ): void {
-    const markerY = feet.y - player.profile.hurtbox.height - 22;
-    const badgeColor = player.id === 1 ? '#44d6e8' : '#de4538';
+    const cx = Math.round(feet.x);
+    const tipY = Math.round(feet.y - player.profile.hurtbox.height - 14);
+    const badgeColor = player.id === 1 ? '#44d6e8' : '#ff5548';
 
+    // Stepped pixel-art downward pointer triangle with 1px dark outline
     ctx.save();
-    ctx.fillStyle = 'rgba(11, 10, 14, 0.82)';
-    ctx.fillRect(Math.round(feet.x - 14), Math.round(markerY - 11), 28, 14);
-    ctx.strokeStyle = badgeColor;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(Math.round(feet.x - 14), Math.round(markerY - 11), 28, 14);
+    ctx.fillStyle = '#120e1a';
+    ctx.fillRect(cx - 10, tipY - 12, 20, 4);
+    ctx.fillRect(cx - 8, tipY - 8, 16, 4);
+    ctx.fillRect(cx - 4, tipY - 4, 8, 4);
+    ctx.fillRect(cx - 2, tipY, 4, 2);
 
     ctx.fillStyle = badgeColor;
-    ctx.font = 'bold 10px Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`P${player.id}`, Math.round(feet.x), Math.round(markerY - 1));
+    ctx.fillRect(cx - 8, tipY - 10, 16, 2);
+    ctx.fillRect(cx - 6, tipY - 8, 12, 2);
+    ctx.fillRect(cx - 4, tipY - 6, 8, 2);
+    ctx.fillRect(cx - 2, tipY - 4, 4, 2);
+
+    // Crisp 3x5 bitmap pixel font above pointer (2 world units = 1 internal buffer px)
+    drawBitmapPixelText(ctx, `P${player.id}`, cx, tipY - 26, badgeColor, '#120e1a', 2);
     ctx.restore();
   }
 

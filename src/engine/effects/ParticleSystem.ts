@@ -286,11 +286,15 @@ export class ParticleSystem {
   public renderLayer(ctx: CanvasRenderingContext2D, layer: 'bg' | 'fg'): void {
     for (const p of this.pool) {
       if (!p.active || p.layer !== layer) continue;
-      const alpha = Math.max(0.15, p.life / p.maxLife);
+      const alpha = Math.max(0.25, p.life / p.maxLife);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
-      const size = Math.max(2, Math.round(p.size * (0.55 + 0.45 * alpha)));
-      ctx.fillRect(Math.round(p.x - size * 0.5), Math.round(p.y - size * 0.5), size, size);
+      // Quantize to 2/4/6 world units -> exact 1x1 / 2x2 / 3x3 pixels on 640x360 buffer
+      const rawSize = p.size * (0.6 + 0.4 * alpha);
+      const size = rawSize >= 5.5 ? 6 : rawSize >= 3.2 ? 4 : 2;
+      const px = Math.round(p.x * 0.5) * 2 - Math.floor(size * 0.5);
+      const py = Math.round(p.y * 0.5) * 2 - Math.floor(size * 0.5);
+      ctx.fillRect(px, py, size, size);
     }
 
     if (layer === 'fg') {
@@ -298,14 +302,20 @@ export class ParticleSystem {
         if (!s.active) continue;
         const progress = 1 - s.life / s.maxLife;
         ctx.save();
-        ctx.globalAlpha = Math.max(0.2, 1 - progress * 0.85);
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.heavy ? 6 : 4;
-        ctx.beginPath();
+        ctx.globalAlpha = Math.max(0.25, 1 - progress * 0.8);
+        // Pixel-stepped crescent slash (zero anti-aliased strokes)
+        const steps = s.heavy ? 12 : 9;
         const startA = s.facing === 1 ? -1.1 + progress * 0.4 : Math.PI + 1.1 - progress * 0.4;
         const endA = s.facing === 1 ? 0.85 + progress * 0.35 : Math.PI - 0.85 - progress * 0.35;
-        ctx.arc(s.x, s.y, s.radius, startA, endA, s.facing === -1);
-        ctx.stroke();
+        const thickness = s.heavy ? 6 : 4;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const a = startA + (endA - startA) * t;
+          const sx = Math.round((s.x + Math.cos(a) * s.radius) * 0.5) * 2;
+          const sy = Math.round((s.y + Math.sin(a) * s.radius) * 0.5) * 2;
+          ctx.fillStyle = i % 3 === 0 ? '#ffffff' : s.color;
+          ctx.fillRect(sx - thickness * 0.5, sy - thickness * 0.5, thickness, thickness);
+        }
         ctx.restore();
       }
     }
