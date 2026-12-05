@@ -39,7 +39,10 @@ export function mountHomeShell(
 
       <div class="home-shell__cta-row">
         <button type="button" class="arcade-btn" data-action="open-game-test">
-          Iniciar Combate Local (/game-test)
+          Combate Local / CPU (/game-test)
+        </button>
+        <button type="button" class="arcade-btn arcade-btn--ghost" data-action="open-online">
+          Multiplayer Online / LAN (/online)
         </button>
       </div>
     </section>
@@ -60,18 +63,26 @@ export function mountHomeShell(
   const gameTestBtn = section.querySelector<HTMLButtonElement>(
     '[data-action="open-game-test"]'
   );
+  const onlineBtn = section.querySelector<HTMLButtonElement>(
+    '[data-action="open-online"]'
+  );
   const handleOpenSpriteCheck = (): void => {
     navigate('/sprite-check');
   };
   const handleOpenGameTest = (): void => {
     navigate('/game-test');
   };
+  const handleOpenOnline = (): void => {
+    navigate('/online');
+  };
 
   spriteCheckBtn?.addEventListener('click', handleOpenSpriteCheck);
   gameTestBtn?.addEventListener('click', handleOpenGameTest);
+  onlineBtn?.addEventListener('click', handleOpenOnline);
 
   return () => {
     spriteCheckBtn?.removeEventListener('click', handleOpenSpriteCheck);
     gameTestBtn?.removeEventListener('click', handleOpenGameTest);
+    onlineBtn?.removeEventListener('click', handleOpenOnline);
   };
 }

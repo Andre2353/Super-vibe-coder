@@ -1,8 +1,10 @@
 import './styles/base.css';
 import './styles/sprite-check.css';
 import './styles/game.css';
+import './styles/online.css';
 import { mountGameTest } from './screens/game-test';
 import { mountHomeShell } from './screens/home-shell';
+import { mountOnlineScreen } from './screens/online';
 import { mountSpriteCheck } from './screens/sprite-check';
 
 const appRoot = document.querySelector<HTMLElement>('#app');
@@ -28,8 +30,14 @@ function renderRoute(pathname: string): void {
   }
 
   if (normalized === '/game-test') {
-    document.title = 'Combate 1v1 (Fase 2) — Super Vibe Coder';
+    document.title = 'Combate Local & CPU — Super Vibe Coder';
     unmountCurrentScreen = mountGameTest(appRoot!, navigate);
+    return;
+  }
+
+  if (normalized === '/online') {
+    document.title = 'Multiplayer Online / LAN — Super Vibe Coder';
+    unmountCurrentScreen = mountOnlineScreen(appRoot!, navigate);
     return;
   }
 
