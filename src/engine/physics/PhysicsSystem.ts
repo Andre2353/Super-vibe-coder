@@ -5,7 +5,6 @@ import { getArenaById } from '../../data/arenas';
 import { resolvePlatformCollisions } from './PlatformSystem';
 import { applyDirectionalInfluence } from './KnockbackSystem';
 
-const DOUBLE_TAP_DOWN_WINDOW_TICKS = 14;
 const DROP_THROUGH_GUARD_TICKS = 12;
 const HITSTUN_AIR_DRAG = 1.85;
 const PLAYER_PUSH_FORCE = 260;
@@ -100,28 +99,31 @@ function stepSinglePlayerPhysics(
 
   const moveAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
-  // Intentional semisolid platform drop-through (Down + Jump OR Double-tap Down)
-  if (phys.grounded && combat.hitstunTicks === 0 && combat.activeAttack === null && combat.dodgeTicksRemaining === 0) {
+  // Responsive semisolid platform drop-through: pressing Down (S / ArrowDown) immediately drops through!
+  const canDropThrough =
+    phys.grounded &&
+    combat.hitstunTicks === 0 &&
+    combat.activeAttack === null &&
+    combat.activeSpecial === null &&
+    combat.dodgeTicksRemaining === 0;
+
+  if (canDropThrough) {
     const standingPlat =
       world.arena.platforms.find((p) => p.id === phys.groundedPlatformId) ?? null;
     const onSemisolid =
       (standingPlat !== null && standingPlat.kind === 'semisolid') ||
       phys.groundedPlatformId === `respawn_p${player.id}`;
 
-    const isDoubleTapDown =
-      input.downPressed &&
-      world.tick - player.buffer.lastDownTapTick <= DOUBLE_TAP_DOWN_WINDOW_TICKS;
-
     if (input.downPressed) {
       player.buffer.lastDownTapTick = world.tick;
     }
 
-    if (onSemisolid && ((input.down && input.jumpPressed) || isDoubleTapDown)) {
+    if (onSemisolid && (input.downPressed || input.down)) {
       phys.dropThroughTicks = DROP_THROUGH_GUARD_TICKS;
       phys.grounded = false;
       phys.groundedPlatformId = null;
       phys.jumpsRemaining = Math.min(phys.jumpsRemaining, Math.max(0, profile.maxJumps - 1));
-      phys.velocity.y = Math.max(phys.velocity.y, 145);
+      phys.velocity.y = Math.max(phys.velocity.y, 165);
       player.buffer.jumpTicks = 0;
     }
   } else if (input.downPressed) {
@@ -218,7 +220,7 @@ function stepSinglePlayerPhysics(
 
     // 5. Vertical gravity & fast-fall (skipped on exact impulse tick for crisp frame-1 jump velocity)
     if (!phys.grounded && !jumpedThisTick) {
-      if (phys.velocity.y > 0 && input.downPressed) {
+      if (phys.velocity.y > 0 && phys.dropThroughTicks === 0 && (input.downPressed || input.down)) {
         phys.fastFalling = true;
       }
       const terminalFall = phys.fastFalling ? profile.fastFallSpeed : profile.maxFallSpeed;
