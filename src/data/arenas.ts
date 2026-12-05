@@ -26,6 +26,30 @@ export const BASTILHA_FLUTUANTE: ArenaDefinition = {
     { x: 640, y: 270 },
     { x: 960, y: 270 },
   ],
+  teamSpawnPoints: {
+    blue: [
+      { x: 560, y: 620 },
+      { x: 455, y: 620 },
+      { x: 560, y: 475 },
+    ],
+    red: [
+      { x: 1040, y: 620 },
+      { x: 1145, y: 620 },
+      { x: 1040, y: 475 },
+    ],
+  },
+  teamRespawnPoints: {
+    blue: [
+      { x: 620, y: 265 },
+      { x: 510, y: 285 },
+      { x: 710, y: 245 },
+    ],
+    red: [
+      { x: 980, y: 265 },
+      { x: 1090, y: 285 },
+      { x: 890, y: 245 },
+    ],
+  },
   platforms: [
     {
       id: 'bastilha_main',
@@ -100,6 +124,30 @@ export const PONTE_DO_ABISMO: ArenaDefinition = {
     { x: 640, y: 360 },
     { x: 960, y: 360 },
   ],
+  teamSpawnPoints: {
+    blue: [
+      { x: 620, y: 630 },
+      { x: 500, y: 630 },
+      { x: 400, y: 630 },
+    ],
+    red: [
+      { x: 980, y: 630 },
+      { x: 1100, y: 630 },
+      { x: 1200, y: 630 },
+    ],
+  },
+  teamRespawnPoints: {
+    blue: [
+      { x: 640, y: 355 },
+      { x: 520, y: 375 },
+      { x: 730, y: 335 },
+    ],
+    red: [
+      { x: 960, y: 355 },
+      { x: 1080, y: 375 },
+      { x: 870, y: 335 },
+    ],
+  },
   platforms: [
     {
       id: 'abismo_bridge',
@@ -150,6 +198,30 @@ export const SANTUARIO_DAS_RUINAS: ArenaDefinition = {
     { x: 640, y: 310 },
     { x: 960, y: 310 },
   ],
+  teamSpawnPoints: {
+    blue: [
+      { x: 640, y: 625 },
+      { x: 525, y: 625 },
+      { x: 375, y: 445 },
+    ],
+    red: [
+      { x: 960, y: 625 },
+      { x: 1075, y: 625 },
+      { x: 1225, y: 445 },
+    ],
+  },
+  teamRespawnPoints: {
+    blue: [
+      { x: 630, y: 300 },
+      { x: 500, y: 315 },
+      { x: 720, y: 280 },
+    ],
+    red: [
+      { x: 970, y: 300 },
+      { x: 1100, y: 315 },
+      { x: 880, y: 280 },
+    ],
+  },
   platforms: [
     {
       id: 'santuario_main',
@@ -216,6 +288,30 @@ export const FORJA_VULCANICA: ArenaDefinition = {
     { x: 640, y: 260 },
     { x: 960, y: 260 },
   ],
+  teamSpawnPoints: {
+    blue: [
+      { x: 600, y: 640 },
+      { x: 455, y: 640 },
+      { x: 495, y: 505 },
+    ],
+    red: [
+      { x: 1000, y: 640 },
+      { x: 1145, y: 640 },
+      { x: 1105, y: 505 },
+    ],
+  },
+  teamRespawnPoints: {
+    blue: [
+      { x: 620, y: 255 },
+      { x: 500, y: 275 },
+      { x: 710, y: 235 },
+    ],
+    red: [
+      { x: 980, y: 255 },
+      { x: 1100, y: 275 },
+      { x: 890, y: 235 },
+    ],
+  },
   platforms: [
     {
       id: 'forja_main',
