@@ -63,8 +63,8 @@ export function mountGameTest(
       },
       onSelectPreset: (preset) => {
         currentPreset = preset;
-        const p1 = fighters[0]?.characterId ?? DEFAULT_P1_ID;
-        const p2 = fighters[1]?.characterId ?? DEFAULT_P2_ID;
+        const p1 = fighters.find((f) => f.team === 'blue')?.characterId ?? DEFAULT_P1_ID;
+        const p2 = fighters.find((f) => f.team === 'red')?.characterId ?? DEFAULT_P2_ID;
         fighters = buildPresetFighterConfigs(preset, p1, p2, 'off');
         controls.setFighters(fighters, preset);
         applyMatchConfig();

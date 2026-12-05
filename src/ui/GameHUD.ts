@@ -275,12 +275,13 @@ export class GameHUD {
       refs.name.textContent = snap.displayName;
     }
 
-    if (snap.eliminated !== refs.lastEliminated) {
+    const eliminatedChanged = snap.eliminated !== refs.lastEliminated;
+    if (eliminatedChanged) {
       refs.lastEliminated = snap.eliminated;
       refs.root.dataset.eliminated = snap.eliminated ? 'true' : 'false';
     }
 
-    if (snap.damage !== refs.lastDamage) {
+    if (snap.damage !== refs.lastDamage || eliminatedChanged) {
       refs.lastDamage = snap.damage;
       refs.damage.textContent = snap.eliminated ? 'KO' : `${snap.damage}%`;
       refs.damage.dataset.tier = snap.eliminated ? 'critical' : getDamageColorTier(snap.damage);

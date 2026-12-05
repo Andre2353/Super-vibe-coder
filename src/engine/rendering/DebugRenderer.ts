@@ -160,8 +160,8 @@ export class DebugRenderer {
 
     const panelX = 14;
     const panelY = 14;
-    const panelW = 420;
-    const panelH = 148;
+    const panelW = 435;
+    const panelH = 38 + world.players.length * 46;
 
     ctx.fillStyle = 'rgba(11, 10, 14, 0.86)';
     ctx.fillRect(panelX, panelY, panelW, panelH);
@@ -178,8 +178,8 @@ export class DebugRenderer {
     );
 
     world.players.forEach((p, idx) => {
-      const baseY = panelY + 44 + idx * 52;
-      ctx.fillStyle = p.id === 1 ? '#8be9fd' : '#ff8a80';
+      const baseY = panelY + 42 + idx * 46;
+      ctx.fillStyle = p.team === 'blue' ? '#8be9fd' : '#ff8a80';
       ctx.fillText(
         `P${p.id} [${p.characterId}] pos=(${p.physics.position.x.toFixed(0)},${p.physics.position.y.toFixed(0)}) vel=(${p.physics.velocity.x.toFixed(0)},${p.physics.velocity.y.toFixed(0)}) gnd=${p.physics.grounded ? 'Y' : 'N'} jmp=${p.physics.jumpsRemaining}`,
         panelX + 10,

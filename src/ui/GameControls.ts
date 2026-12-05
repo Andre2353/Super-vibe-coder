@@ -300,7 +300,15 @@ export class GameControls {
         teamSel.appendChild(opt);
       }
       teamSel.addEventListener('change', () => {
-        this.currentFighters[idx]!.team = teamSel.value as TeamId;
+        const nextTeam = teamSel.value as TeamId;
+        const remainingOnOldTeam = this.currentFighters.filter(
+          (f, i) => i !== idx && f.team === slot.team
+        ).length;
+        if (remainingOnOldTeam === 0) {
+          teamSel.value = slot.team;
+          return;
+        }
+        this.currentFighters[idx]!.team = nextTeam;
         this.renderTeamDrawer();
         this.handlers.onUpdateFighters(this.currentFighters.map((f) => ({ ...f })));
       });
@@ -343,7 +351,8 @@ export class GameControls {
 
       row.append(label, charSel, teamSel, ctrlSel);
 
-      if (this.currentFighters.length > 2) {
+      const sameTeamCount = this.currentFighters.filter((f) => f.team === slot.team).length;
+      if (this.currentFighters.length > 2 && sameTeamCount > 1) {
         const rmBtn = this.createButton('×', 'arcade-btn arcade-btn--ghost arcade-btn--compact');
         rmBtn.addEventListener('click', () => {
           this.currentFighters.splice(idx, 1);
