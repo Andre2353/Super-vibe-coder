@@ -1,4 +1,5 @@
-import { SELECTABLE_TEST_FIGHTER_IDS } from '../../data/combat-test-fixtures';
+import { ROSTER_IDS } from '../../data/roster';
+import { CpuController } from '../ai/CpuController';
 import { AudioEngine } from '../audio/AudioEngine';
 import { ParticleSystem } from '../effects/ParticleSystem';
 import { ScreenShake } from '../effects/ScreenShake';
@@ -10,6 +11,7 @@ import { SpriteRenderer } from '../rendering/SpriteRenderer';
 import {
   FIXED_DT,
   type ArenaDefinition,
+  type CpuDifficulty,
   type GameplayEvent,
   type MatchHudSnapshot,
 } from '../types';
@@ -19,6 +21,7 @@ import { World, type WorldConfig } from './World';
 
 export interface GameEngineOptions extends WorldConfig {
   canvas: HTMLCanvasElement;
+  cpuDifficulty?: CpuDifficulty;
   onHudUpdate?: (snapshot: MatchHudSnapshot) => void;
 }
 
@@ -39,8 +42,10 @@ export class GameEngine {
   private readonly debugRenderer: DebugRenderer;
   private readonly particles: ParticleSystem;
   private readonly screenShake: ScreenShake;
+  private readonly cpu: CpuController;
 
   private readonly onHudUpdate?: (snapshot: MatchHudSnapshot) => void;
+  private cpuDifficulty: CpuDifficulty;
   private debugEnabled = false;
   private destroyed = false;
   private lastHudSignature = '';
@@ -56,10 +61,12 @@ export class GameEngine {
     this.debugRenderer = new DebugRenderer();
     this.particles = new ParticleSystem(this.world.seed ^ 0x10203040);
     this.screenShake = new ScreenShake(this.world.seed ^ 0x50607080);
+    this.cpu = new CpuController();
+    this.cpuDifficulty = options.cpuDifficulty ?? 'off';
     this.onHudUpdate = options.onHudUpdate;
 
     this.spriteRenderer.preloadFighters([
-      ...SELECTABLE_TEST_FIGHTER_IDS,
+      ...ROSTER_IDS,
       this.world.players[0].characterId,
       this.world.players[1].characterId,
     ]);
@@ -122,6 +129,7 @@ export class GameEngine {
     this.particles.reset(this.world.seed ^ 0x10203040);
     this.screenShake.reset(this.world.seed ^ 0x50607080);
     this.camera.resetToArena(this.world.arena);
+    this.cpu.reset();
     this.input.clearAll();
     this.loop.reset();
     if (this.loop.isPaused()) {
@@ -162,17 +170,36 @@ export class GameEngine {
     return this.debugEnabled;
   }
 
+  public setCpuDifficulty(difficulty: CpuDifficulty): void {
+    this.cpuDifficulty = difficulty;
+    this.cpu.reset();
+    this.pushHudSnapshot(true);
+  }
+
+  public getCpuDifficulty(): CpuDifficulty {
+    return this.cpuDifficulty;
+  }
+
   public getSnapshot(): MatchHudSnapshot {
-    return buildMatchHudSnapshot(this.world, this.debugEnabled, this.loop.getFps());
+    return buildMatchHudSnapshot(
+      this.world,
+      this.debugEnabled,
+      this.loop.getFps(),
+      this.cpuDifficulty
+    );
   }
 
   private handleFixedUpdate(fixedDt: number): void {
     if (this.world.phase === 'fighting') {
       const p1Input = this.input.consumePlayerFrame(1);
-      const p2Input = this.input.consumePlayerFrame(2);
+      const p2Input =
+        this.cpuDifficulty !== 'off'
+          ? this.cpu.computeInputFrame(this.world, 2, this.cpuDifficulty)
+          : this.input.consumePlayerFrame(2);
       stepWorldTick(this.world, [p1Input, p2Input], fixedDt);
       this.processWorldEvents();
       this.emitRunningEffects();
+      this.emitProjectileTrails();
     } else {
       this.input.clearAll();
     }
@@ -208,6 +235,16 @@ export class GameEngine {
         this.particles.spawnRunDust(player.physics.position, player.physics.facing);
         this.audio.play('run_step');
       }
+    }
+  }
+
+  private emitProjectileTrails(): void {
+    if (this.world.hitstopTicksRemaining > 0 || this.world.tick % 2 !== 0) {
+      return;
+    }
+    for (const proj of this.world.projectiles) {
+      if (!proj.active) continue;
+      this.particles.spawnProjectileTrail(proj.position, proj.color);
     }
   }
 
@@ -260,9 +297,31 @@ export class GameEngine {
           heavyHit ? 10 : 5
         );
         this.audio.play('hitstop');
-        this.audio.play(heavyHit ? 'hit_heavy' : 'hit_light');
+        if (ev.attackId === 'projectile') {
+          this.audio.play('projectile_hit');
+        } else {
+          this.audio.play(heavyHit ? 'hit_heavy' : 'hit_light');
+        }
         break;
       }
+      case 'special_started':
+        this.audio.play(ev.sfx);
+        break;
+      case 'projectile_spawned':
+        this.particles.spawnProjectileBurst(ev.position, ev.color, 6);
+        break;
+      case 'projectile_clashed':
+        this.particles.spawnProjectileBurst(ev.position, ev.color, 12);
+        this.audio.play('projectile_clash');
+        break;
+      case 'projectile_reflected':
+        this.particles.spawnReflectFlash(ev.position);
+        this.screenShake.trigger(4.5, 6);
+        this.audio.play('projectile_reflect');
+        break;
+      case 'projectile_expired':
+        this.particles.spawnProjectileBurst(ev.position, ev.color, 8);
+        break;
       case 'ko':
         this.particles.spawnKoExplosion(ev.position, ev.blastDirection);
         this.screenShake.trigger(16, 16);
@@ -285,7 +344,7 @@ export class GameEngine {
 
     const p1 = this.world.players[0];
     const p2 = this.world.players[1];
-    const sig = `${this.world.phase}|${this.world.outcome ?? ''}|${this.world.arena.id}|${this.debugEnabled}|${Math.round(p1.combat.damage)}|${p1.combat.stocks}|${p1.characterId}|${p1.combat.invulnerabilityTicks > 0 ? 1 : 0}|${Math.round(p2.combat.damage)}|${p2.combat.stocks}|${p2.characterId}|${p2.combat.invulnerabilityTicks > 0 ? 1 : 0}`;
+    const sig = `${this.world.phase}|${this.world.outcome ?? ''}|${this.world.arena.id}|${this.debugEnabled}|${this.cpuDifficulty}|${Math.round(p1.combat.damage)}|${p1.combat.stocks}|${p1.characterId}|${p1.combat.specialCooldownTicks > 0 ? 1 : 0}|${p1.combat.invulnerabilityTicks > 0 ? 1 : 0}|${Math.round(p2.combat.damage)}|${p2.combat.stocks}|${p2.characterId}|${p2.combat.specialCooldownTicks > 0 ? 1 : 0}|${p2.combat.invulnerabilityTicks > 0 ? 1 : 0}`;
 
     if (sig === this.lastHudSignature && !forceByCadence) {
       return;
