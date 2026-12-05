@@ -1,5 +1,7 @@
 import { evaluatePlayerActiveHitbox } from '../combat/HitboxSystem';
 import { evaluatePlayerHurtbox } from '../combat/HurtboxSystem';
+import { getProjectileAABB } from '../combat/ProjectileSystem';
+import { evaluateActiveSpecialHitbox } from '../combat/SpecialSystem';
 import type { World } from '../core/World';
 import { getPlayerCenter } from '../physics/CollisionSystem';
 import { getRespawnPlatformForPlayer } from '../physics/PlatformSystem';
@@ -60,7 +62,7 @@ export class DebugRenderer {
       ctx.fillRect(hurt.current.x, hurt.current.y, hurt.current.width, hurt.current.height);
       ctx.strokeRect(hurt.current.x, hurt.current.y, hurt.current.width, hurt.current.height);
 
-      // 4. Active Hitbox (red)
+      // 4. Active Hitbox (red) + Special Melee Hitbox (orange)
       const hitbox = evaluatePlayerActiveHitbox(player);
       if (hitbox) {
         ctx.fillStyle = 'rgba(255, 56, 56, 0.34)';
@@ -77,6 +79,25 @@ export class DebugRenderer {
           hitbox.current.y,
           hitbox.current.width,
           hitbox.current.height
+        );
+      }
+
+      const specBox = evaluateActiveSpecialHitbox(player);
+      if (specBox) {
+        ctx.fillStyle = 'rgba(255, 166, 43, 0.32)';
+        ctx.strokeStyle = '#ffa62b';
+        ctx.lineWidth = 2;
+        ctx.fillRect(
+          specBox.current.x,
+          specBox.current.y,
+          specBox.current.width,
+          specBox.current.height
+        );
+        ctx.strokeRect(
+          specBox.current.x,
+          specBox.current.y,
+          specBox.current.width,
+          specBox.current.height
         );
       }
 
@@ -102,6 +123,27 @@ export class DebugRenderer {
         ctx.lineTo(center.x + kb.x * 0.12, center.y + kb.y * 0.12);
         ctx.stroke();
       }
+    }
+
+    // 7. Projectile Hitboxes & Swept Segment Trails
+    for (const proj of world.projectiles) {
+      if (!proj.active) continue;
+      const box = getProjectileAABB(proj);
+      ctx.fillStyle = proj.reflected
+        ? 'rgba(255, 224, 102, 0.32)'
+        : 'rgba(224, 64, 251, 0.28)';
+      ctx.strokeStyle = proj.reflected ? '#ffe066' : '#e040fb';
+      ctx.lineWidth = 2;
+      ctx.fillRect(box.x, box.y, box.width, box.height);
+      ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+      // Swept previous -> current anti-tunneling segment
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(proj.previousPosition.x, proj.previousPosition.y);
+      ctx.lineTo(proj.position.x, proj.position.y);
+      ctx.stroke();
     }
 
     ctx.restore();
