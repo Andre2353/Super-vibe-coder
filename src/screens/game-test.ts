@@ -1,11 +1,8 @@
 import { BASTILHA_FLUTUANTE } from '../data/arenas';
-import {
-  DEFAULT_P1_TEST_ID,
-  DEFAULT_P2_TEST_ID,
-} from '../data/combat-test-fixtures';
+import { DEFAULT_P1_ID, DEFAULT_P2_ID } from '../data/roster';
 import { GameEngine } from '../engine/core/GameEngine';
 import { DEFAULT_STOCKS } from '../engine/core/World';
-import type { ArenaDefinition } from '../engine/types';
+import type { ArenaDefinition, CpuDifficulty } from '../engine/types';
 import { GameControls } from '../ui/GameControls';
 import { GameHUD } from '../ui/GameHUD';
 
@@ -14,8 +11,9 @@ export function mountGameTest(
   navigate: (path: string) => void
 ): () => void {
   let currentArenaId: ArenaDefinition['id'] = BASTILHA_FLUTUANTE.id;
-  let p1Id = DEFAULT_P1_TEST_ID;
-  let p2Id = DEFAULT_P2_TEST_ID;
+  let p1Id = DEFAULT_P1_ID;
+  let p2Id = DEFAULT_P2_ID;
+  let cpuDifficulty: CpuDifficulty = 'off';
   let stocks = DEFAULT_STOCKS;
 
   const root = document.createElement('main');
@@ -48,6 +46,7 @@ export function mountGameTest(
       arenaId: currentArenaId,
       p1Id,
       p2Id,
+      cpuDifficulty,
       stocks,
       volume: 0.75,
       muted: false,
@@ -69,6 +68,10 @@ export function mountGameTest(
           p2CharacterId: p2Id,
           stocks,
         });
+      },
+      onChangeCpuDifficulty: (difficulty) => {
+        cpuDifficulty = difficulty;
+        engine?.setCpuDifficulty(difficulty);
       },
       onChangeStocks: (nextStocks) => {
         stocks = nextStocks;
@@ -127,6 +130,7 @@ export function mountGameTest(
     arenaId: currentArenaId,
     p1CharacterId: p1Id,
     p2CharacterId: p2Id,
+    cpuDifficulty,
     stocks,
     onHudUpdate: (snapshot) => {
       hud.update(snapshot);

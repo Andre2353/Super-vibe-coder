@@ -13,28 +13,28 @@ export function mountHomeShell(
   section.className = 'home-shell';
   section.innerHTML = `
     <section class="home-shell__center" aria-labelledby="game-title">
-      <p class="home-shell__eyebrow">Fase 2 — Engine 60 Hz, Arenas &amp; Combate Local</p>
+      <p class="home-shell__eyebrow">4 Arenas • 16 Lutadores • Projéteis &amp; IA de CPU</p>
       <h1 id="game-title" class="home-shell__title">Super Vibe Coder</h1>
       <p class="home-shell__subtitle">Fantasy Smash Arena</p>
 
       <div class="home-shell__stats" role="list">
         <div class="home-shell__stat" role="listitem">
           <span class="home-shell__stat-value">${manifest.fighters.length}</span>
-          <span class="home-shell__stat-label">Lutadores Extraídos</span>
+          <span class="home-shell__stat-label">Lutadores Jogáveis</span>
+        </div>
+        <div class="home-shell__stat" role="listitem">
+          <span class="home-shell__stat-value">4</span>
+          <span class="home-shell__stat-label">Arenas Dark Fantasy</span>
         </div>
         <div class="home-shell__stat" role="listitem">
           <span class="home-shell__stat-value">${totalPoses}</span>
           <span class="home-shell__stat-label">Poses Keyframe</span>
         </div>
-        <div class="home-shell__stat" role="listitem">
-          <span class="home-shell__stat-value">${manifest.frameWidth}×${manifest.frameHeight}</span>
-          <span class="home-shell__stat-label">Frame Normalizado</span>
-        </div>
       </div>
 
       <p class="home-shell__note">
-        Engine determinística a 60 Hz com duas arenas procedurais (Bastilha Flutuante e Ponte do Abismo),
-        combate local 1v1, câmera dinâmica e áudio Web Audio API pronta para avaliação em <code>/game-test</code>.
+        Engine determinística a 60 Hz com 4 arenas (Bastilha Flutuante, Ponte do Abismo, Santuário das Ruínas e Forja Vulcânica),
+        16 lutadores com especiais únicos, projéteis com mira direcional e reflexão, e IA de CPU em <code>/game-test</code>.
       </p>
 
       <div class="home-shell__cta-row">
