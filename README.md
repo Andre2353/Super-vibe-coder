@@ -118,4 +118,4 @@ O projeto é 100% estático e inclui `vercel.json` com rewrite SPA para todas as
 3. Na **Máquina 2 (Guest)**, abra o link direto (`/online?room=SVC-XXXX`) ou digite o código e clique em **Conectar**.
 4. Na mesma rede Wi-Fi/LAN, o WebRTC negocia automaticamente rota direta (*host candidate*) com latência mínima.
 
-https://super-vibe-coder-8rkg69d63-lucas-f69a.vercel.app/
+https://super-vibe-coder-4prhwjycd-lucas-f69a.vercel.app/online
