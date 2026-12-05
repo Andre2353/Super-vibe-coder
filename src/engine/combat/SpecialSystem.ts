@@ -102,7 +102,8 @@ function startPlayerSpecial(
   const moveAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   if (moveAxis !== 0) {
     player.physics.facing = moveAxis > 0 ? 1 : -1;
-  } else if (player.physics.grounded && opponent) {
+  } else if (opponent) {
+    // Auto-face nearest enemy both on ground AND in midair so specials never fire backwards
     const dx = opponent.physics.position.x - player.physics.position.x;
     if (Math.abs(dx) > 2) {
       player.physics.facing = dx >= 0 ? 1 : -1;
@@ -159,10 +160,19 @@ function advanceActiveSpecial(world: World, player: PlayerRuntime): void {
     active.tickInMove >= special.startupTicks &&
     active.tickInMove < special.startupTicks + special.activeTicks
   ) {
-    player.physics.velocity.x = active.facing * (special.dashSpeedX ?? 540);
+    player.physics.velocity.x = active.facing * (special.dashSpeedX ?? 580);
     if (special.dashSpeedY !== undefined && active.tickInMove === special.startupTicks) {
       player.physics.velocity.y = special.dashSpeedY;
       player.physics.grounded = false;
+    }
+  }
+
+  // Leap Slam (Ogro): leap upward first half, then SLAM violently downward!
+  if (special.behavior === 'leap_slam') {
+    const slamTick = special.startupTicks + Math.floor(special.activeTicks * 0.45);
+    if (active.tickInMove === slamTick && !player.physics.grounded) {
+      player.physics.velocity.y = 780;
+      player.physics.velocity.x = active.facing * 140;
     }
   }
 
@@ -194,14 +204,36 @@ function executeSpecialPayload(
   }
 
   if (special.behavior === 'blink_strike') {
-    const blink = special.blinkDistance ?? 175;
+    const blink = special.blinkDistance ?? 190;
     const bounds = world.arena.cameraBounds;
-    const rawNextX = player.physics.position.x + facing * blink;
-    const clampedX = Math.max(bounds.left + 32, Math.min(bounds.right - 32, rawNextX));
+    const enemy = findNearestLivingEnemy(world.players, player, world.friendlyFire);
+    let targetX = player.physics.position.x + facing * blink;
+    let targetY = player.physics.position.y;
+
+    // Ambush lock: if an enemy is within 340px, blink right behind them and face them!
+    if (enemy) {
+      const dist = Math.hypot(
+        enemy.physics.position.x - player.physics.position.x,
+        enemy.physics.position.y - player.physics.position.y
+      );
+      if (dist <= 340) {
+        const behindDir = enemy.physics.position.x >= player.physics.position.x ? 1 : -1;
+        targetX = enemy.physics.position.x + behindDir * 36;
+        targetY = enemy.physics.position.y;
+        player.physics.facing = (-behindDir) as FacingDirection;
+        if (player.combat.activeSpecial) {
+          player.combat.activeSpecial.facing = player.physics.facing;
+        }
+      }
+    }
+
+    const clampedX = Math.max(bounds.left + 32, Math.min(bounds.right - 32, targetX));
     player.physics.previousPosition.x = clampedX;
     player.physics.position.x = clampedX;
-    player.physics.velocity.x = facing * 180;
-    player.combat.invulnerabilityTicks = Math.max(player.combat.invulnerabilityTicks, 8);
+    player.physics.previousPosition.y = targetY;
+    player.physics.position.y = targetY;
+    player.physics.velocity.x = player.physics.facing * 200;
+    player.combat.invulnerabilityTicks = Math.max(player.combat.invulnerabilityTicks, 10);
   }
 }
 

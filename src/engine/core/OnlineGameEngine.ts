@@ -275,9 +275,22 @@ export class OnlineGameEngine {
           this.audio.play(ev.aerial ? 'attack_air' : heavy ? 'attack_heavy' : 'attack_light');
           break;
         }
-        case 'special_started':
+        case 'special_started': {
+          const p = this.world.players[ev.playerId - 1];
           this.audio.play(ev.sfx);
+          if (p) {
+            this.particles.spawnProjectileBurst(
+              { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
+              p.profile.accentColor,
+              10
+            );
+            if (p.profile.special.behavior !== 'projectile') {
+              this.particles.spawnSlashArc(ev.position, ev.facing, true, p.profile.accentColor);
+              this.screenShake.trigger(3.5, 5);
+            }
+          }
           break;
+        }
         case 'projectile_spawned':
           this.particles.spawnProjectileBurst(ev.position, ev.color, 6);
           break;

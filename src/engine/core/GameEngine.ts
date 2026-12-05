@@ -310,9 +310,22 @@ export class GameEngine {
         }
         break;
       }
-      case 'special_started':
+      case 'special_started': {
+        const player = this.world.players[ev.playerId - 1];
         this.audio.play(ev.sfx);
+        if (player) {
+          this.particles.spawnProjectileBurst(
+            { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
+            player.profile.accentColor,
+            10
+          );
+          if (player.profile.special.behavior !== 'projectile') {
+            this.particles.spawnSlashArc(ev.position, ev.facing, true, player.profile.accentColor);
+            this.screenShake.trigger(3.5, 5);
+          }
+        }
         break;
+      }
       case 'projectile_spawned':
         this.particles.spawnProjectileBurst(ev.position, ev.color, 6);
         break;
