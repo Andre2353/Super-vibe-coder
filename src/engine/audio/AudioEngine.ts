@@ -175,6 +175,30 @@ export class AudioEngine {
         this.tone(now + 0.28, 'triangle', 440, 440, 0.16, 0.22);
         this.tone(now + 0.44, 'sawtooth', 587.33, 587.33, 0.38, 0.26);
         break;
+      case 'bow_shot':
+        this.tone(now, 'triangle', 620, 220, 0.08, 0.2);
+        this.noiseBurst(now, 0.06, 3200, 'highpass', 0.16);
+        break;
+      case 'arcane_cast':
+        this.tone(now, 'sine', 340, 780, 0.14, 0.2);
+        this.tone(now + 0.03, 'triangle', 520, 960, 0.12, 0.14);
+        break;
+      case 'special_burst':
+        this.tone(now, 'sawtooth', 240, 520, 0.15, 0.22);
+        this.noiseBurst(now, 0.11, 1800, 'bandpass', 0.2);
+        break;
+      case 'projectile_hit':
+        this.tone(now, 'square', 280, 95, 0.11, 0.28);
+        this.noiseBurst(now, 0.08, 1900, 'bandpass', 0.22);
+        break;
+      case 'projectile_clash':
+        this.tone(now, 'triangle', 980, 460, 0.07, 0.22);
+        this.noiseBurst(now, 0.06, 3600, 'highpass', 0.18);
+        break;
+      case 'projectile_reflect':
+        this.tone(now, 'sine', 540, 1180, 0.11, 0.26);
+        this.tone(now + 0.03, 'triangle', 880, 1480, 0.12, 0.22);
+        break;
     }
   }
 
