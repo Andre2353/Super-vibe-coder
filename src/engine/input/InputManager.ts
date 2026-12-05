@@ -1,4 +1,6 @@
-import type { PlayerInputFrame, PlayerSlot } from '../types';
+import type { PlayerInputFrame } from '../types';
+
+export type LocalKeyboardSlot = 1 | 2;
 
 export const INPUT_BIT_LEFT = 1 << 0;
 export const INPUT_BIT_RIGHT = 1 << 1;
@@ -64,7 +66,7 @@ type BindableAction =
   | 'dodge';
 
 interface KeyMapping {
-  player: PlayerSlot;
+  player: LocalKeyboardSlot;
   action: BindableAction;
 }
 
@@ -129,7 +131,7 @@ function createInternalKeys(): InternalPlayerKeys {
  * ignores auto-repeat, clears state on window blur, and never leaks listeners.
  */
 export class InputManager {
-  private readonly players: Record<PlayerSlot, InternalPlayerKeys> = {
+  private readonly players: Record<LocalKeyboardSlot, InternalPlayerKeys> = {
     1: createInternalKeys(),
     2: createInternalKeys(),
   };
@@ -168,7 +170,7 @@ export class InputManager {
     this.players[2] = createInternalKeys();
   }
 
-  public consumePlayerFrame(slot: PlayerSlot): PlayerInputFrame {
+  public consumePlayerFrame(slot: LocalKeyboardSlot): PlayerInputFrame {
     const state = this.players[slot];
     const frame: PlayerInputFrame = {
       left: state.held.left,

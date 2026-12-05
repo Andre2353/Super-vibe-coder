@@ -6,8 +6,25 @@ export const MAX_CATCHUP_STEPS = 15;
 export const CANVAS_WIDTH = 1280;
 export const CANVAS_HEIGHT = 720;
 
-export type PlayerSlot = 1 | 2;
+export type PlayerSlot = 1 | 2 | 3 | 4 | 5 | 6;
+export type TeamId = 'blue' | 'red';
+export type ControlType = 'human' | 'cpu';
+export type MatchPreset = '1v1' | '2v2' | '3v3';
 export type FacingDirection = -1 | 1;
+
+export interface FighterSlotConfig {
+  slotId: number; // 0..5
+  characterId: string;
+  team: TeamId;
+  controlType: ControlType;
+  humanSlot?: 1 | 2;
+  cpuDifficulty?: Exclude<CpuDifficulty, 'off'>;
+}
+
+export interface FighterMatchStats {
+  kos: number;
+  damageDealt: number;
+}
 
 export interface Vector2 {
   x: number;
@@ -231,6 +248,14 @@ export interface BufferedActions {
 
 export interface PlayerRuntime {
   id: PlayerSlot;
+  slotId: number; // 0..5
+  team: TeamId;
+  controlType: ControlType;
+  humanSlot?: 1 | 2;
+  cpuDifficulty?: Exclude<CpuDifficulty, 'off'>;
+  eliminated: boolean;
+  lastHitById: PlayerSlot | null;
+  stats: FighterMatchStats;
   characterId: string;
   displayName: string;
   profile: FighterCombatProfile;
@@ -289,6 +314,14 @@ export interface ArenaDefinition {
   blastZones: BlastZone;
   spawnPoints: [Vector2, Vector2];
   respawnPoints: [Vector2, Vector2];
+  teamSpawnPoints: {
+    blue: [Vector2, Vector2, Vector2];
+    red: [Vector2, Vector2, Vector2];
+  };
+  teamRespawnPoints: {
+    blue: [Vector2, Vector2, Vector2];
+    red: [Vector2, Vector2, Vector2];
+  };
   platforms: PlatformDefinition[];
   palette: ArenaThemePalette;
 }
@@ -296,6 +329,7 @@ export interface ArenaDefinition {
 export interface ProjectileRuntime {
   id: number;
   ownerId: PlayerSlot;
+  ownerTeam: TeamId;
   archetype: ProjectileArchetype;
   shape: ProjectileShape;
   position: Vector2;
@@ -324,7 +358,7 @@ export interface ProjectileRuntime {
 }
 
 export type MatchPhase = 'ready' | 'fighting' | 'paused' | 'finished';
-export type MatchOutcome = 'p1_win' | 'p2_win' | 'draw' | null;
+export type MatchOutcome = 'p1_win' | 'p2_win' | 'blue_win' | 'red_win' | 'draw' | null;
 
 export type AudioEventType =
   | 'menu_open'
@@ -377,10 +411,22 @@ export type GameplayEvent =
     }
   | { type: 'ko'; tick: number; playerId: PlayerSlot; stocksRemaining: number; position: Vector2; blastDirection: Vector2 }
   | { type: 'respawn'; tick: number; playerId: PlayerSlot; position: Vector2 }
-  | { type: 'match_ended'; tick: number; outcome: Exclude<MatchOutcome, null>; winnerId: PlayerSlot | null };
+  | {
+      type: 'match_ended';
+      tick: number;
+      outcome: Exclude<MatchOutcome, null>;
+      winnerId: PlayerSlot | null;
+      winnerTeam: TeamId | null;
+    };
 
 export interface PlayerHudSnapshot {
   id: PlayerSlot;
+  slotId: number;
+  team: TeamId;
+  controlType: ControlType;
+  eliminated: boolean;
+  kos: number;
+  damageDealt: number;
   characterId: string;
   displayName: string;
   portraitUrl: string;
@@ -402,10 +448,12 @@ export interface MatchHudSnapshot {
   phase: MatchPhase;
   outcome: MatchOutcome;
   winnerId: PlayerSlot | null;
+  winnerTeam: TeamId | null;
+  friendlyFire: boolean;
   arenaId: ArenaId;
   arenaName: string;
   debugEnabled: boolean;
   fps: number;
   cpuDifficulty: CpuDifficulty;
-  players: [PlayerHudSnapshot, PlayerHudSnapshot];
+  players: PlayerHudSnapshot[];
 }
