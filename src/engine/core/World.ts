@@ -1,9 +1,9 @@
 import { BASTILHA_FLUTUANTE, getArenaById } from '../../data/arenas';
 import {
-  DEFAULT_P1_TEST_ID,
-  DEFAULT_P2_TEST_ID,
-  getTestCombatProfile,
-} from '../../data/combat-test-fixtures';
+  DEFAULT_P1_ID,
+  DEFAULT_P2_ID,
+  getFighterProfile,
+} from '../../data/roster';
 import type {
   ArenaDefinition,
   FacingDirection,
@@ -12,7 +12,7 @@ import type {
   MatchPhase,
   PlayerRuntime,
   PlayerSlot,
-  ProjectilePlaceholder,
+  ProjectileRuntime,
   Vector2,
 } from '../types';
 import { SeededRng } from './SeededRng';
@@ -44,7 +44,7 @@ export function createPlayerRuntime(
   facing: FacingDirection,
   stocks: number
 ): PlayerRuntime {
-  const profile = getTestCombatProfile(characterId);
+  const profile = getFighterProfile(characterId);
   return {
     id: slot,
     characterId: profile.characterId,
@@ -72,6 +72,10 @@ export function createPlayerRuntime(
       dodgeCooldownTicks: 0,
       dodgeDirection: { x: facing, y: 0 },
       activeAttack: null,
+      activeSpecial: null,
+      specialCooldownTicks: 0,
+      reflectActiveTicks: 0,
+      castFlashTicks: 0,
       lastLaunchVector: { x: 0, y: 0 },
       respawnPlatformTicks: 0,
       respawnCenter: { x: spawnPosition.x, y: spawnPosition.y },
@@ -82,6 +86,7 @@ export function createPlayerRuntime(
       jumpTicks: 0,
       attackKind: null,
       attackTicks: 0,
+      specialTicks: 0,
       dodgeTicks: 0,
       lastDownTapTick: -100,
     },
@@ -100,8 +105,9 @@ export class World {
   public players: [PlayerRuntime, PlayerRuntime];
   public hitstopTicksRemaining = 0;
   public nextAttackInstanceId = 1;
+  public nextProjectileId = 1;
   public readonly hitRegistry = new Map<number, Set<PlayerSlot>>();
-  public projectiles: ProjectilePlaceholder[] = [];
+  public projectiles: ProjectileRuntime[] = [];
   public phase: MatchPhase = 'fighting';
   public outcome: MatchOutcome = null;
   public winnerId: PlayerSlot | null = null;
@@ -115,8 +121,8 @@ export class World {
     this.rng = new SeededRng(this.seed);
     this.arena = config.arenaId ? getArenaById(config.arenaId) : BASTILHA_FLUTUANTE;
     this.maxStocks = clampStocks(config.stocks ?? DEFAULT_STOCKS);
-    this.p1CharId = config.p1CharacterId ?? DEFAULT_P1_TEST_ID;
-    this.p2CharId = config.p2CharacterId ?? DEFAULT_P2_TEST_ID;
+    this.p1CharId = config.p1CharacterId ?? DEFAULT_P1_ID;
+    this.p2CharId = config.p2CharacterId ?? DEFAULT_P2_ID;
 
     this.players = this.buildInitialPlayers();
     this.emitEvent({ type: 'match_started', tick: 0, arenaId: this.arena.id });
@@ -143,6 +149,7 @@ export class World {
     this.rng = new SeededRng(this.seed);
     this.hitstopTicksRemaining = 0;
     this.nextAttackInstanceId = 1;
+    this.nextProjectileId = 1;
     this.hitRegistry.clear();
     this.projectiles = [];
     this.phase = 'fighting';
@@ -155,6 +162,12 @@ export class World {
 
   public setArena(arenaId: ArenaDefinition['id']): void {
     this.reset({ arenaId });
+  }
+
+  public allocateProjectileId(): number {
+    const id = this.nextProjectileId;
+    this.nextProjectileId += 1;
+    return id;
   }
 
   public allocateAttackInstanceId(): number {

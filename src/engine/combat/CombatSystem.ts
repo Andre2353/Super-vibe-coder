@@ -128,7 +128,7 @@ export function stepPrePhysicsCombatStates(
       }
     }
 
-    if (combat.hitstunTicks > 0) {
+    if (combat.hitstunTicks > 0 || combat.activeSpecial !== null) {
       continue;
     }
 
@@ -325,6 +325,7 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     target.combat.totalHitstunTicks = hitstunTicks;
     target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
     target.combat.activeAttack = null;
+    target.combat.activeSpecial = null;
     target.combat.dodgeTicksRemaining = 0;
     target.combat.respawnPlatformTicks = 0;
     target.combat.hurtFlashTicks = 8;

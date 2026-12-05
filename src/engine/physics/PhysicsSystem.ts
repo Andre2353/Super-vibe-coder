@@ -51,6 +51,7 @@ export function stepPhysicsSystem(
         input.jumpPressed ||
         input.quickAttackPressed ||
         input.heavyAttackPressed ||
+        input.specialPressed ||
         input.dodgePressed;
       if (wantsToLeaveRespawn) {
         player.combat.respawnPlatformTicks = 0;
@@ -143,13 +144,19 @@ function stepSinglePlayerPhysics(
     }
   } else {
     // 3. Standard horizontal locomotion
-    if (moveAxis !== 0 && combat.activeAttack === null) {
+    const busyInMove = combat.activeAttack !== null || combat.activeSpecial !== null;
+    if (moveAxis !== 0 && !busyInMove) {
       phys.facing = moveAxis > 0 ? 1 : -1;
     }
 
-    const inGroundAttack = combat.activeAttack !== null && phys.grounded;
+    const inGroundAttack = busyInMove && phys.grounded;
+    const isDashSpecial =
+      combat.activeSpecial !== null &&
+      (profile.special.behavior === 'dash_attack' || profile.special.behavior === 'shield_dash');
     if (phys.grounded) {
-      if (inGroundAttack || moveAxis === 0) {
+      if (isDashSpecial) {
+        // Keep dash momentum from SpecialSystem
+      } else if (inGroundAttack || moveAxis === 0) {
         const friction = inGroundAttack ? profile.groundFriction * 1.3 : profile.groundFriction;
         phys.velocity.x = moveToward(phys.velocity.x, 0, friction * fixedDt);
       } else {
@@ -160,7 +167,7 @@ function stepSinglePlayerPhysics(
           : profile.groundAcceleration;
         phys.velocity.x = moveToward(phys.velocity.x, targetSpeed, accel * fixedDt);
       }
-    } else {
+    } else if (!isDashSpecial) {
       if (moveAxis === 0) {
         phys.velocity.x = moveToward(phys.velocity.x, 0, profile.airFriction * fixedDt);
       } else {
@@ -176,7 +183,7 @@ function stepSinglePlayerPhysics(
     let jumpedThisTick = false;
     const canJump =
       player.buffer.jumpTicks > 0 &&
-      combat.activeAttack === null &&
+      !busyInMove &&
       phys.jumpsRemaining > 0;
 
     if (canJump) {

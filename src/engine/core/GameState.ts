@@ -7,9 +7,19 @@ import {
   syncPlayerActionAndSpriteStates,
 } from '../combat/CombatSystem';
 import { isPlayerInvulnerable } from '../combat/HurtboxSystem';
+import {
+  countActiveProjectilesForPlayer,
+  stepProjectiles,
+} from '../combat/ProjectileSystem';
+import {
+  bufferSpecialInputs,
+  resolveMeleeSpecialHits,
+  stepPrePhysicsSpecialStates,
+} from '../combat/SpecialSystem';
 import { stepPhysicsSystem } from '../physics/PhysicsSystem';
 import {
   FIXED_DT,
+  type CpuDifficulty,
   type MatchHudSnapshot,
   type PlayerHudSnapshot,
   type PlayerInputFrame,
@@ -46,8 +56,12 @@ export function stepWorldTick(
   }
 
   bufferCombatInputs(world, inputs);
+  bufferSpecialInputs(world, inputs);
+  stepPrePhysicsSpecialStates(world, inputs);
   stepPrePhysicsCombatStates(world, inputs);
   stepPhysicsSystem(world, inputs, fixedDt);
+  stepProjectiles(world, fixedDt);
+  resolveMeleeSpecialHits(world);
   resolveCombatHitsAndBlastZones(world);
 }
 
@@ -68,6 +82,9 @@ function captureHitstopInputPresses(
       player.buffer.attackKind = 'quick';
       player.buffer.attackTicks = 5;
     }
+    if (input.specialPressed) {
+      player.buffer.specialTicks = 5;
+    }
     if (input.dodgePressed) {
       player.buffer.dodgeTicks = 5;
     }
@@ -77,7 +94,8 @@ function captureHitstopInputPresses(
 export function buildMatchHudSnapshot(
   world: World,
   debugEnabled: boolean,
-  fps: number
+  fps: number,
+  cpuDifficulty: CpuDifficulty = 'off'
 ): MatchHudSnapshot {
   syncPlayerActionAndSpriteStates(world);
   return {
@@ -89,16 +107,18 @@ export function buildMatchHudSnapshot(
     arenaName: world.arena.name,
     debugEnabled,
     fps,
+    cpuDifficulty,
     players: [
-      buildPlayerHudSnapshot(world.players[0], world.maxStocks),
-      buildPlayerHudSnapshot(world.players[1], world.maxStocks),
+      buildPlayerHudSnapshot(world, world.players[0], false),
+      buildPlayerHudSnapshot(world, world.players[1], cpuDifficulty !== 'off'),
     ],
   };
 }
 
 function buildPlayerHudSnapshot(
+  world: World,
   player: PlayerRuntime,
-  maxStocks: number
+  isCpu: boolean
 ): PlayerHudSnapshot {
   return {
     id: player.id,
@@ -108,8 +128,14 @@ function buildPlayerHudSnapshot(
       portraitMap.get(player.characterId) ?? `/assets/portraits/${player.characterId}.png`,
     damage: Math.round(player.combat.damage),
     stocks: player.combat.stocks,
-    maxStocks,
+    maxStocks: world.maxStocks,
     currentAction: player.currentAction,
     invulnerable: isPlayerInvulnerable(player),
+    specialName: player.profile.special.name,
+    specialCooldownTicks: player.combat.specialCooldownTicks,
+    specialMaxCooldownTicks: player.profile.special.cooldownTicks,
+    activeProjectiles: countActiveProjectilesForPlayer(world, player.id),
+    maxProjectiles: player.profile.special.projectile?.maxActivePerPlayer ?? 0,
+    isCpu,
   };
 }

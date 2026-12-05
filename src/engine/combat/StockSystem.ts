@@ -33,6 +33,9 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
 
     player.combat.stocks = Math.max(0, player.combat.stocks - 1);
     player.combat.activeAttack = null;
+    player.combat.activeSpecial = null;
+    player.combat.reflectActiveTicks = 0;
+    player.combat.castFlashTicks = 0;
     player.combat.dodgeTicksRemaining = 0;
     player.combat.hitstunTicks = 0;
     player.combat.diWindowTicks = 0;
@@ -116,6 +119,7 @@ function respawnPlayer(world: World, player: PlayerRuntime): void {
   player.buffer.jumpTicks = 0;
   player.buffer.attackTicks = 0;
   player.buffer.attackKind = null;
+  player.buffer.specialTicks = 0;
   player.buffer.dodgeTicks = 0;
 
   world.emitEvent({
@@ -154,7 +158,7 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
     if (player.combat.hitstunTicks > 0) {
       player.currentAction = 'hitstun';
       player.animationState = 'HURT';
-    } else if (player.combat.activeAttack !== null) {
+    } else if (player.combat.activeAttack !== null || player.combat.activeSpecial !== null) {
       player.currentAction = 'attack';
       player.animationState = 'ATTACK';
     } else if (player.combat.dodgeTicksRemaining > 0) {
