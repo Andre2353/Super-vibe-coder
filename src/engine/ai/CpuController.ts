@@ -26,6 +26,12 @@ interface DifficultyTuning {
   dodgeChance: number;
 }
 
+interface CpuSlotMemory {
+  previousMask: number;
+  cachedMoveMask: number;
+  decisionCooldown: number;
+}
+
 const TUNING: Record<Exclude<CpuDifficulty, 'off'>, DifficultyTuning> = {
   easy: {
     decisionInterval: 10,
@@ -51,19 +57,15 @@ const TUNING: Record<Exclude<CpuDifficulty, 'off'>, DifficultyTuning> = {
 };
 
 /**
- * Deterministic CPU AI controller producing the exact 8-bit InputManager bitmask.
- * Uses only `world.rng` so replays and simulations remain 100% deterministic.
- * Implements mandatory Edge Recovery, projectile reaction/reflection, and archetype spacing.
+ * Deterministic Multi-Agent CPU AI controller (supports up to 5 simultaneous CPUs
+ * with strictly isolated per-slot state). Produces the exact 8-bit InputManager bitmask,
+ * targets only living enemies, spreads out from teammates, and executes mandatory Edge Recovery.
  */
 export class CpuController {
-  private previousMask = 0;
-  private cachedMoveMask = 0;
-  private decisionCooldown = 0;
+  private readonly memoryBySlot = new Map<PlayerSlot, CpuSlotMemory>();
 
   public reset(): void {
-    this.previousMask = 0;
-    this.cachedMoveMask = 0;
-    this.decisionCooldown = 0;
+    this.memoryBySlot.clear();
   }
 
   public computeInputFrame(
@@ -71,64 +73,98 @@ export class CpuController {
     slot: PlayerSlot,
     difficulty: CpuDifficulty
   ): PlayerInputFrame {
+    const mem = this.getSlotMemory(slot);
     if (difficulty === 'off') {
-      this.previousMask = 0;
+      mem.previousMask = 0;
       return decodeInputMask(0, 0);
     }
 
-    const mask = this.computeInputMask(world, slot, difficulty);
-    const frame = decodeInputMask(mask, this.previousMask);
-    this.previousMask = mask;
+    const mask = this.computeInputMask(world, slot, difficulty, mem);
+    const frame = decodeInputMask(mask, mem.previousMask);
+    mem.previousMask = mask;
     return frame;
   }
 
-  public computeInputMask(
+  public selectTargetEnemy(world: World, self: PlayerRuntime): PlayerRuntime | null {
+    let best: PlayerRuntime | null = null;
+    let bestScore = Number.NEGATIVE_INFINITY;
+
+    for (const candidate of world.players) {
+      if (
+        candidate.id === self.id ||
+        candidate.team === self.team ||
+        candidate.eliminated ||
+        candidate.currentAction === 'ko'
+      ) {
+        continue;
+      }
+      const dist = Math.hypot(
+        candidate.physics.position.x - self.physics.position.x,
+        candidate.physics.position.y - self.physics.position.y
+      );
+      // Prioritize closer enemies and high-damage enemies ready to be KO'd
+      const damageBonus = candidate.combat.damage >= 75 ? candidate.combat.damage * 1.8 : 0;
+      const score = damageBonus - dist;
+      if (score > bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+
+    return best;
+  }
+
+  private computeInputMask(
     world: World,
     slot: PlayerSlot,
-    difficulty: Exclude<CpuDifficulty, 'off'>
+    difficulty: Exclude<CpuDifficulty, 'off'>,
+    mem: CpuSlotMemory
   ): number {
-    const self = world.players[slot - 1]!;
-    const opponent = world.players[slot === 1 ? 1 : 0]!;
-
-    if (self.currentAction === 'ko' || world.phase !== 'fighting') {
+    const self = world.getPlayerById(slot);
+    if (!self || self.eliminated || self.currentAction === 'ko' || world.phase !== 'fighting') {
       return 0;
     }
 
     const tune = TUNING[difficulty];
 
     // 1. MANDATORY EDGE RECOVERY — highest priority on every tick
-    const recoveryMask = this.evaluateEdgeRecovery(world, self);
+    const recoveryMask = this.evaluateEdgeRecovery(world, self, mem);
     if (recoveryMask !== null) {
       return recoveryMask;
     }
 
-    // 2. PROJECTILE REACTION — dodge, jump over, or Cavalheiro shield-reflect
-    const projThreat = this.findIncomingProjectile(world, self);
+    // 2. ENEMY PROJECTILE REACTION — dodge, jump over, or Cavalheiro shield-reflect
+    const projThreat = this.findIncomingEnemyProjectile(world, self);
     if (projThreat && world.rng.next() < tune.reactionChance) {
-      return this.reactToProjectile(self, projThreat, tune);
+      return this.reactToProjectile(self, projThreat, tune, mem);
     }
 
-    // 3. THROTTLED TACTICAL DECISION (spacing, pursuit, attacks, specials)
-    if (this.decisionCooldown > 0) {
-      this.decisionCooldown -= 1;
-      return this.cachedMoveMask;
+    const target = this.selectTargetEnemy(world, self);
+    if (!target) {
+      return 0;
     }
-    this.decisionCooldown = tune.decisionInterval;
+
+    // 3. THROTTLED TACTICAL DECISION
+    if (mem.decisionCooldown > 0) {
+      mem.decisionCooldown -= 1;
+      return mem.cachedMoveMask;
+    }
+    mem.decisionCooldown = tune.decisionInterval;
 
     let mask = 0;
-    const dx = opponent.physics.position.x - self.physics.position.x;
-    const dy = opponent.physics.position.y - self.physics.position.y;
+    const dx = target.physics.position.x - self.physics.position.x;
+    const dy = target.physics.position.y - self.physics.position.y;
     const absDx = Math.abs(dx);
     const absDy = Math.abs(dy);
     const isZoner = self.profile.archetype === 'zoner';
     const hasProjectileSpecial = self.profile.special.behavior === 'projectile';
 
-    // Movement & spacing
-    const idealDist = isZoner ? 260 : 68;
+    // Movement & spacing + ally anti-stacking nudge
+    const allyBias = this.computeAllySeparationDirection(world, self);
+    const idealDist = isZoner ? 265 : 66;
     if (absDx > idealDist + 24) {
       mask |= dx > 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
     } else if (isZoner && absDx < 135) {
-      // Zoner backs up slightly unless near stage edge
       const mainPlat = this.getMainSolidPlatform(world);
       const safeLeft = mainPlat.x + 80;
       const safeRight = mainPlat.x + mainPlat.width - 80;
@@ -137,14 +173,15 @@ export class CpuController {
       } else if (dx < 0 && self.physics.position.x < safeRight) {
         mask |= INPUT_BIT_RIGHT;
       }
+    } else if (allyBias !== 0) {
+      mask |= allyBias > 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
     }
 
-    // Platform vertical tracking
     if (dy < -90 && self.physics.grounded && world.rng.next() < tune.reactionChance) {
       mask |= INPUT_BIT_UP;
     }
 
-    this.cachedMoveMask = mask & (INPUT_BIT_LEFT | INPUT_BIT_RIGHT);
+    mem.cachedMoveMask = mask & (INPUT_BIT_LEFT | INPUT_BIT_RIGHT);
 
     // Ranged Special with Aim Tilt
     const specialReady = self.combat.specialCooldownTicks === 0;
@@ -155,7 +192,6 @@ export class CpuController {
       absDx <= 540 &&
       world.rng.next() < tune.specialChance
     ) {
-      // Face target before firing
       mask &= ~(INPUT_BIT_LEFT | INPUT_BIT_RIGHT);
       mask |= dx >= 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
       if (dy < -45) mask |= INPUT_BIT_UP;
@@ -164,7 +200,7 @@ export class CpuController {
       return mask;
     }
 
-    // Melee Special (dash/shield/leap/blink)
+    // Melee Special
     if (
       specialReady &&
       !hasProjectileSpecial &&
@@ -180,7 +216,7 @@ export class CpuController {
 
     // Close-range melee combat
     if (absDx < 86 && absDy < 64) {
-      if (opponent.combat.damage >= 75 && world.rng.next() < tune.heavyChance) {
+      if (target.combat.damage >= 75 && world.rng.next() < tune.heavyChance) {
         mask |= INPUT_BIT_HEAVY;
       } else if (world.rng.next() < tune.reactionChance) {
         mask |= INPUT_BIT_QUICK;
@@ -190,17 +226,31 @@ export class CpuController {
     return mask;
   }
 
-  private evaluateEdgeRecovery(world: World, self: PlayerRuntime): number | null {
+  private computeAllySeparationDirection(world: World, self: PlayerRuntime): -1 | 0 | 1 {
+    for (const ally of world.players) {
+      if (ally.id === self.id || ally.team !== self.team || ally.eliminated || ally.currentAction === 'ko') {
+        continue;
+      }
+      const dx = self.physics.position.x - ally.physics.position.x;
+      const dy = Math.abs(self.physics.position.y - ally.physics.position.y);
+      if (Math.abs(dx) < 56 && dy < 52) {
+        return dx >= 0 ? 1 : -1;
+      }
+    }
+    return 0;
+  }
+
+  private evaluateEdgeRecovery(
+    world: World,
+    self: PlayerRuntime,
+    mem: CpuSlotMemory
+  ): number | null {
     const mainPlat = this.getMainSolidPlatform(world);
     const leftEdge = mainPlat.x + 24;
     const rightEdge = mainPlat.x + mainPlat.width - 24;
     const pos = self.physics.position;
 
-    const offLeft = pos.x < leftEdge;
-    const offRight = pos.x > rightEdge;
-    const belowStage = pos.y > mainPlat.y + 12;
-
-    if (!offLeft && !offRight && !belowStage) {
+    if (pos.x >= leftEdge && pos.x <= rightEdge && pos.y <= mainPlat.y + 12) {
       return null;
     }
 
@@ -208,12 +258,11 @@ export class CpuController {
     const stageCenter = mainPlat.x + mainPlat.width * 0.5;
     mask |= pos.x < stageCenter ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
 
-    // Trigger jump when falling or below platform surface (pulse UP cleanly)
     const shouldJump =
       self.physics.jumpsRemaining > 0 &&
       (pos.y > mainPlat.y - 30 || self.physics.velocity.y > 120);
 
-    if (shouldJump && (this.previousMask & INPUT_BIT_UP) === 0) {
+    if (shouldJump && (mem.previousMask & INPUT_BIT_UP) === 0) {
       mask |= INPUT_BIT_UP;
     } else if (
       self.physics.jumpsRemaining === 0 &&
@@ -226,12 +275,12 @@ export class CpuController {
     return mask;
   }
 
-  private findIncomingProjectile(
+  private findIncomingEnemyProjectile(
     world: World,
     self: PlayerRuntime
   ): ProjectileRuntime | null {
     for (const proj of world.projectiles) {
-      if (!proj.active || proj.ownerId === self.id) continue;
+      if (!proj.active || proj.ownerId === self.id || proj.ownerTeam === self.team) continue;
       const dx = self.physics.position.x - proj.position.x;
       const dy = Math.abs(self.physics.position.y - 40 - proj.position.y);
       if (Math.abs(dx) > 210 || dy > 72) continue;
@@ -250,9 +299,9 @@ export class CpuController {
   private reactToProjectile(
     self: PlayerRuntime,
     proj: ProjectileRuntime,
-    tune: DifficultyTuning
+    tune: DifficultyTuning,
+    mem: CpuSlotMemory
   ): number {
-    // Cavalheiro prioritizes Shield Reflect!
     if (
       self.profile.special.reflectsProjectiles &&
       self.combat.specialCooldownTicks === 0 &&
@@ -262,15 +311,24 @@ export class CpuController {
       return faceBit | INPUT_BIT_SPECIAL;
     }
 
-    if (self.combat.dodgeCooldownTicks === 0 && worldRoll(self, tune.dodgeChance)) {
+    if (self.combat.dodgeCooldownTicks === 0 && deterministicRoll(self, tune.dodgeChance)) {
       return INPUT_BIT_DODGE;
     }
 
-    if (self.physics.jumpsRemaining > 0 && (this.previousMask & INPUT_BIT_UP) === 0) {
+    if (self.physics.jumpsRemaining > 0 && (mem.previousMask & INPUT_BIT_UP) === 0) {
       return INPUT_BIT_UP;
     }
 
     return 0;
+  }
+
+  private getSlotMemory(slot: PlayerSlot): CpuSlotMemory {
+    let mem = this.memoryBySlot.get(slot);
+    if (!mem) {
+      mem = { previousMask: 0, cachedMoveMask: 0, decisionCooldown: 0 };
+      this.memoryBySlot.set(slot, mem);
+    }
+    return mem;
   }
 
   private getMainSolidPlatform(world: World) {
@@ -281,7 +339,6 @@ export class CpuController {
   }
 }
 
-function worldRoll(self: PlayerRuntime, threshold: number): boolean {
-  // Deterministic lightweight check without perturbing RNG unnecessarily
-  return ((self.stateTicks * 37 + Math.round(self.physics.position.x)) % 100) / 100 < threshold;
+function deterministicRoll(self: PlayerRuntime, threshold: number): boolean {
+  return ((self.stateTicks * 37 + self.id * 19 + Math.round(self.physics.position.x)) % 100) / 100 < threshold;
 }
