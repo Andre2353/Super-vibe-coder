@@ -207,16 +207,54 @@ export class ParticleSystem {
     }
   }
 
+  public spawnProjectileTrail(pos: Vector2, color: string): void {
+    this.emit({
+      x: pos.x + this.rng.nextRange(-3, 3),
+      y: pos.y + this.rng.nextRange(-3, 3),
+      vx: this.rng.nextRange(-22, 22),
+      vy: this.rng.nextRange(-22, 22),
+      gravity: 0,
+      size: this.rng.nextInt(3, 5),
+      maxLife: this.rng.nextInt(8, 14),
+      color,
+      layer: 'fg',
+    });
+  }
+
+  public spawnProjectileBurst(pos: Vector2, color: string, count = 12): void {
+    for (let i = 0; i < count; i++) {
+      const angle = this.rng.nextRange(0, Math.PI * 2);
+      const speed = this.rng.nextRange(65, 240);
+      this.emit({
+        x: pos.x,
+        y: pos.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        gravity: 140,
+        size: this.rng.nextInt(3, 6),
+        maxLife: this.rng.nextInt(10, 20),
+        color: i % 3 === 0 ? '#ffffff' : color,
+        layer: 'fg',
+      });
+    }
+  }
+
+  public spawnReflectFlash(pos: Vector2): void {
+    this.spawnProjectileBurst(pos, '#6ce8ff', 16);
+  }
+
   public stepTick(arena: ArenaDefinition, fixedDt: number): void {
     this.ambientTimer += 1;
-    if (this.ambientTimer >= 6) {
+    const ambientCadence = arena.id === 'forja_vulcanica' ? 4 : 6;
+    if (this.ambientTimer >= ambientCadence) {
       this.ambientTimer = 0;
-      const isAbyss = arena.id === 'ponte_do_abismo';
+      const risingFromBelow =
+        arena.id === 'ponte_do_abismo' || arena.id === 'forja_vulcanica';
       this.emit({
         x: this.rng.nextRange(120, arena.worldWidth - 120),
-        y: isAbyss ? arena.worldHeight - 40 : this.rng.nextRange(180, 760),
-        vx: this.rng.nextRange(-18, 18),
-        vy: isAbyss ? this.rng.nextRange(-75, -35) : this.rng.nextRange(-28, -10),
+        y: risingFromBelow ? arena.worldHeight - 40 : this.rng.nextRange(180, 760),
+        vx: this.rng.nextRange(-22, 22),
+        vy: risingFromBelow ? this.rng.nextRange(-90, -40) : this.rng.nextRange(-26, -8),
         gravity: 0,
         size: this.rng.nextInt(2, 4),
         maxLife: this.rng.nextInt(70, 120),
