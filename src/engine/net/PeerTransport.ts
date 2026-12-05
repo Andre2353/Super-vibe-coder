@@ -24,13 +24,14 @@ export interface INetTransport {
 }
 
 const PEER_ID_PREFIX = 'svc-arena-';
-const JOIN_TIMEOUT_MS = 12000;
+const JOIN_TIMEOUT_MS = 20000;
 
 export const DEFAULT_RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:global.stun.twilio.com:3478' },
   ],
 };
 
@@ -56,9 +57,8 @@ export function roomCodeToPeerId(roomCode: string): string {
 
 /**
  * WebRTC DataChannel transport powered by PeerJS.
- * Works on static HTTPS hosting (Vercel): on the same Wi-Fi/LAN, ICE automatically
- * selects direct `host` candidates for minimal latency; across the internet, STUN
- * establishes direct P2P when UDP NAT traversal is permitted.
+ * Uses reliable JSON DataChannels (universally supported across browsers & PeerJS 1.5+),
+ * handles immediate-open race conditions, and reconnects signaling without dropping active P2P.
  */
 export class PeerTransport implements INetTransport {
   private peer: Peer | null = null;
@@ -66,15 +66,17 @@ export class PeerTransport implements INetTransport {
   private joinTimer: ReturnType<typeof setTimeout> | null = null;
   private statsTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
+  private peerConnected = false;
 
   public host(roomCode: string, callbacks: TransportCallbacks): void {
     this.cleanup();
     this.destroyed = false;
+    this.peerConnected = false;
 
     const peerId = roomCodeToPeerId(roomCode);
     const peer = new Peer(peerId, {
       config: DEFAULT_RTC_CONFIG,
-      debug: 0,
+      debug: 1,
     });
     this.peer = peer;
 
@@ -94,18 +96,31 @@ export class PeerTransport implements INetTransport {
 
     peer.on('error', (err) => {
       if (this.destroyed) return;
+      const errType = (err as { type?: string })?.type ?? '';
+      // If signaling server hiccups while P2P DataChannel is already open, don't kill the match
+      if (this.peerConnected && (errType === 'network' || errType === 'disconnected')) {
+        return;
+      }
       callbacks.onError(formatPeerError(err));
     });
 
     peer.on('disconnected', () => {
       if (this.destroyed) return;
-      callbacks.onDisconnected('Conexão com o servidor de sinalização perdida.');
+      // Keep active P2P connection alive; attempt quiet signaling reconnect if still waiting in lobby
+      if (!this.peerConnected && this.peer && !this.peer.destroyed) {
+        try {
+          this.peer.reconnect();
+        } catch {
+          callbacks.onDisconnected('Conexão com o servidor de sinalização perdida.');
+        }
+      }
     });
   }
 
   public join(roomCode: string, callbacks: TransportCallbacks): void {
     this.cleanup();
     this.destroyed = false;
+    this.peerConnected = false;
 
     const normalized = normalizeRoomCode(roomCode);
     if (!normalized) {
@@ -116,14 +131,14 @@ export class PeerTransport implements INetTransport {
     const targetPeerId = roomCodeToPeerId(normalized);
     const peer = new Peer({
       config: DEFAULT_RTC_CONFIG,
-      debug: 0,
+      debug: 1,
     });
     this.peer = peer;
 
     this.joinTimer = setTimeout(() => {
-      if (this.destroyed || (this.conn && this.conn.open)) return;
+      if (this.destroyed || this.peerConnected) return;
       callbacks.onError(
-        'Tempo esgotado ao conectar. Verifique se a sala existe ou se a rede/firewall bloqueia UDP P2P.'
+        'Tempo esgotado (20s) ao conectar. Confira se o Host está com a sala aberta ou se a rede bloqueia WebRTC.'
       );
       this.cleanup();
     }, JOIN_TIMEOUT_MS);
@@ -132,14 +147,18 @@ export class PeerTransport implements INetTransport {
       if (this.destroyed) return;
       callbacks.onOpen(normalized);
       const connection = peer.connect(targetPeerId, {
-        reliable: false,
-        serialization: 'raw',
+        reliable: true,
+        serialization: 'json',
       });
       this.attachConnection(connection, callbacks);
     });
 
     peer.on('error', (err) => {
       if (this.destroyed) return;
+      const errType = (err as { type?: string })?.type ?? '';
+      if (this.peerConnected && (errType === 'network' || errType === 'disconnected')) {
+        return;
+      }
       this.clearTimers();
       callbacks.onError(formatPeerError(err));
     });
@@ -158,18 +177,22 @@ export class PeerTransport implements INetTransport {
 
   public destroy(): void {
     this.destroyed = true;
+    this.peerConnected = false;
     this.cleanup();
   }
 
   private attachConnection(conn: DataConnection, callbacks: TransportCallbacks): void {
     this.conn = conn;
 
-    conn.on('open', () => {
-      if (this.destroyed) return;
+    const handleOpen = (): void => {
+      if (this.destroyed || this.peerConnected) return;
+      this.peerConnected = true;
       this.clearTimers();
       callbacks.onPeerConnected();
       this.probeConnectionKind(conn, callbacks);
-    });
+    };
+
+    conn.on('open', handleOpen);
 
     conn.on('data', (raw) => {
       if (this.destroyed) return;
@@ -181,15 +204,22 @@ export class PeerTransport implements INetTransport {
 
     conn.on('close', () => {
       if (this.destroyed) return;
+      this.peerConnected = false;
       this.clearTimers();
       callbacks.onDisconnected('O outro jogador desconectou da sala.');
     });
 
     conn.on('error', (err) => {
       if (this.destroyed) return;
+      this.peerConnected = false;
       this.clearTimers();
       callbacks.onError(formatPeerError(err));
     });
+
+    // Guard against PeerJS race condition where incoming DataConnection is already open
+    if (conn.open) {
+      handleOpen();
+    }
   }
 
   private probeConnectionKind(conn: DataConnection, callbacks: TransportCallbacks): void {
@@ -265,13 +295,13 @@ export class PeerTransport implements INetTransport {
 function formatPeerError(err: unknown): string {
   const type = (err as { type?: string })?.type ?? '';
   if (type === 'peer-unavailable') {
-    return 'Sala não encontrada. Confira o código SVC-XXXX com o Host.';
+    return 'Sala não encontrada. Confira se o Host ainda está na sala e se o código SVC-XXXX está correto.';
   }
   if (type === 'unavailable-id') {
-    return 'Este código de sala já está em uso. Tente criar novamente.';
+    return 'Este código de sala já está em uso. Clique em Criar Nova Sala novamente.';
   }
   if (type === 'network' || type === 'server-error' || type === 'socket-error') {
-    return 'Falha de rede/sinalização WebRTC. Firewall corporativo ou escolar pode estar bloqueando UDP P2P.';
+    return 'Falha na sinalização PeerJS. Verifique sua internet ou se o firewall bloqueia WebRTC/UDP.';
   }
-  return 'Erro na conexão P2P WebRTC. Tente novamente ou verifique a rede.';
+  return `Erro WebRTC (${type || 'desconhecido'}). Tente reconectar.`;
 }
