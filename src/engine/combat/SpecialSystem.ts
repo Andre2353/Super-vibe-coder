@@ -1,0 +1,314 @@
+import type { World } from '../core/World';
+import { sweptAABBIntersects } from '../physics/CollisionSystem';
+import {
+  calculateHitstunTicks,
+  calculateLaunchSpeed,
+  calculateLaunchVector,
+  DI_WINDOW_TICKS,
+} from '../physics/KnockbackSystem';
+import type {
+  AABB,
+  FacingDirection,
+  PlayerInputFrame,
+  PlayerRuntime,
+  PlayerSlot,
+  Vector2,
+} from '../types';
+import { applyPercentageDamage } from './DamageSystem';
+import { evaluatePlayerHurtbox } from './HurtboxSystem';
+import { countActiveProjectilesForPlayer, spawnSpecialProjectiles } from './ProjectileSystem';
+
+const SPECIAL_BUFFER_TICKS = 5;
+
+export function bufferSpecialInputs(
+  world: World,
+  inputs: readonly [PlayerInputFrame, PlayerInputFrame]
+): void {
+  for (let i = 0; i < world.players.length; i++) {
+    const player = world.players[i]!;
+    const input = inputs[i]!;
+    if (player.buffer.specialTicks > 0) {
+      player.buffer.specialTicks -= 1;
+    }
+    if (input.specialPressed) {
+      player.buffer.specialTicks = SPECIAL_BUFFER_TICKS;
+    }
+  }
+}
+
+export function stepPrePhysicsSpecialStates(
+  world: World,
+  inputs: readonly [PlayerInputFrame, PlayerInputFrame]
+): void {
+  const [p1, p2] = world.players;
+
+  for (let i = 0; i < world.players.length; i++) {
+    const player = world.players[i]!;
+    const opponent = i === 0 ? p2 : p1;
+    const input = inputs[i]!;
+
+    if (player.currentAction === 'ko') {
+      continue;
+    }
+
+    const combat = player.combat;
+    if (combat.specialCooldownTicks > 0) {
+      combat.specialCooldownTicks -= 1;
+    }
+    if (combat.reflectActiveTicks > 0) {
+      combat.reflectActiveTicks -= 1;
+    }
+    if (combat.castFlashTicks > 0) {
+      combat.castFlashTicks -= 1;
+    }
+
+    if (combat.activeSpecial) {
+      advanceActiveSpecial(world, player);
+      continue;
+    }
+
+    const canStartSpecial =
+      player.buffer.specialTicks > 0 &&
+      combat.specialCooldownTicks === 0 &&
+      combat.hitstunTicks === 0 &&
+      combat.dodgeTicksRemaining === 0 &&
+      combat.activeAttack === null;
+
+    if (!canStartSpecial) {
+      continue;
+    }
+
+    const spec = player.profile.special.projectile;
+    if (spec && countActiveProjectilesForPlayer(world, player.id) >= spec.maxActivePerPlayer) {
+      continue;
+    }
+
+    startPlayerSpecial(world, player, opponent, input);
+  }
+}
+
+function startPlayerSpecial(
+  world: World,
+  player: PlayerRuntime,
+  opponent: PlayerRuntime,
+  input: PlayerInputFrame
+): void {
+  const moveAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  if (moveAxis !== 0) {
+    player.physics.facing = moveAxis > 0 ? 1 : -1;
+  } else if (player.physics.grounded) {
+    const dx = opponent.physics.position.x - player.physics.position.x;
+    if (Math.abs(dx) > 2) {
+      player.physics.facing = dx >= 0 ? 1 : -1;
+    }
+  }
+
+  const aimY: -1 | 0 | 1 = input.up && !input.down ? -1 : input.down && !input.up ? 1 : 0;
+  const special = player.profile.special;
+
+  player.combat.activeSpecial = {
+    instanceId: world.allocateAttackInstanceId(),
+    tickInMove: 0,
+    facing: player.physics.facing,
+    aimY,
+    fired: false,
+  };
+  player.combat.specialCooldownTicks = special.cooldownTicks;
+  player.combat.castFlashTicks = Math.max(4, special.startupTicks);
+  player.combat.respawnPlatformTicks = 0;
+  player.buffer.specialTicks = 0;
+
+  if (special.reflectsProjectiles) {
+    player.combat.reflectActiveTicks = special.startupTicks + special.activeTicks;
+  }
+
+  const sfx = special.projectile?.sfx ?? 'special_burst';
+  world.emitEvent({
+    type: 'special_started',
+    tick: world.tick,
+    playerId: player.id,
+    specialId: special.id,
+    position: { x: player.physics.position.x, y: player.physics.position.y },
+    facing: player.physics.facing,
+    sfx,
+  });
+}
+
+function advanceActiveSpecial(world: World, player: PlayerRuntime): void {
+  const active = player.combat.activeSpecial;
+  if (!active) return;
+
+  const special = player.profile.special;
+  active.tickInMove += 1;
+
+  // Trigger special effect on startup completion
+  if (!active.fired && active.tickInMove >= special.startupTicks) {
+    active.fired = true;
+    executeSpecialPayload(world, player, active.facing, active.aimY);
+  }
+
+  // Sustain dash momentum during active frames for dash/shield specials
+  if (
+    (special.behavior === 'dash_attack' || special.behavior === 'shield_dash') &&
+    active.tickInMove >= special.startupTicks &&
+    active.tickInMove < special.startupTicks + special.activeTicks
+  ) {
+    player.physics.velocity.x = active.facing * (special.dashSpeedX ?? 540);
+    if (special.dashSpeedY !== undefined && active.tickInMove === special.startupTicks) {
+      player.physics.velocity.y = special.dashSpeedY;
+      player.physics.grounded = false;
+    }
+  }
+
+  const totalTicks = special.startupTicks + special.activeTicks + special.recoveryTicks;
+  if (active.tickInMove >= totalTicks) {
+    player.combat.activeSpecial = null;
+  }
+}
+
+function executeSpecialPayload(
+  world: World,
+  player: PlayerRuntime,
+  facing: FacingDirection,
+  aimY: -1 | 0 | 1
+): void {
+  const special = player.profile.special;
+
+  if (special.behavior === 'projectile' && special.projectile) {
+    spawnSpecialProjectiles(world, player, special, special.projectile, aimY);
+    return;
+  }
+
+  if (special.behavior === 'leap_slam') {
+    player.physics.velocity.x = facing * (special.dashSpeedX ?? 260);
+    player.physics.velocity.y = special.dashSpeedY ?? -520;
+    player.physics.grounded = false;
+    player.physics.groundedPlatformId = null;
+    return;
+  }
+
+  if (special.behavior === 'blink_strike') {
+    const blink = special.blinkDistance ?? 175;
+    player.physics.position.x += facing * blink;
+    player.physics.velocity.x = facing * 180;
+    player.combat.invulnerabilityTicks = Math.max(player.combat.invulnerabilityTicks, 8);
+  }
+}
+
+export function evaluateActiveSpecialHitbox(
+  player: PlayerRuntime
+): { instanceId: number; current: AABB; previous: AABB; facing: FacingDirection } | null {
+  const active = player.combat.activeSpecial;
+  const special = player.profile.special;
+  if (!active || special.behavior === 'projectile' || !special.hitboxOffset || !special.hitboxSize) {
+    return null;
+  }
+
+  const inActiveWindow =
+    active.tickInMove >= special.startupTicks &&
+    active.tickInMove < special.startupTicks + special.activeTicks;
+  if (!inActiveWindow) {
+    return null;
+  }
+
+  const buildAt = (origin: Vector2): AABB => ({
+    x: origin.x + special.hitboxOffset!.x * active.facing - special.hitboxSize!.width * 0.5,
+    y: origin.y + special.hitboxOffset!.y - special.hitboxSize!.height * 0.5,
+    width: special.hitboxSize!.width,
+    height: special.hitboxSize!.height,
+  });
+
+  return {
+    instanceId: active.instanceId,
+    current: buildAt(player.physics.position),
+    previous: buildAt(player.physics.previousPosition),
+    facing: active.facing,
+  };
+}
+
+export function resolveMeleeSpecialHits(world: World): void {
+  const [p1, p2] = world.players;
+  const pairs: Array<[PlayerRuntime, PlayerRuntime]> = [
+    [p1, p2],
+    [p2, p1],
+  ];
+
+  let maxHitstop = 0;
+
+  for (const [attacker, target] of pairs) {
+    if (attacker.currentAction === 'ko' || target.currentAction === 'ko') continue;
+
+    const hitbox = evaluateActiveSpecialHitbox(attacker);
+    if (!hitbox) continue;
+
+    const hurt = evaluatePlayerHurtbox(target);
+    if (hurt.invulnerable) continue;
+
+    const hitSet = world.hitRegistry.get(hitbox.instanceId);
+    if (hitSet?.has(target.id)) continue;
+
+    const hitDetected =
+      sweptAABBIntersects(hitbox.previous, hitbox.current, hurt.current) ||
+      sweptAABBIntersects(hurt.previous, hurt.current, hitbox.current);
+    if (!hitDetected) continue;
+
+    let setRef = world.hitRegistry.get(hitbox.instanceId);
+    if (!setRef) {
+      setRef = new Set<PlayerSlot>();
+      world.hitRegistry.set(hitbox.instanceId, setRef);
+    }
+    setRef.add(target.id);
+
+    const special = attacker.profile.special;
+    const newDamage = applyPercentageDamage(target.combat.damage, special.damage);
+    target.combat.damage = newDamage;
+
+    const launchSpeed = calculateLaunchSpeed(
+      special.baseKB,
+      newDamage,
+      special.kbScaling,
+      target.profile.weight
+    );
+    const launchVector = calculateLaunchVector(launchSpeed, special.launchAngle, hitbox.facing);
+    const hitstunTicks = calculateHitstunTicks(launchSpeed);
+
+    target.physics.velocity.x = launchVector.x;
+    target.physics.velocity.y = launchVector.y;
+    target.physics.grounded = false;
+    target.physics.groundedPlatformId = null;
+    target.physics.fastFalling = false;
+
+    target.combat.lastLaunchVector = launchVector;
+    target.combat.hitstunTicks = hitstunTicks;
+    target.combat.totalHitstunTicks = hitstunTicks;
+    target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
+    target.combat.activeAttack = null;
+    target.combat.activeSpecial = null;
+    target.combat.dodgeTicksRemaining = 0;
+    target.combat.respawnPlatformTicks = 0;
+    target.combat.hurtFlashTicks = 8;
+
+    maxHitstop = Math.max(maxHitstop, special.hitstopTicks);
+
+    world.emitEvent({
+      type: 'hit_landed',
+      tick: world.tick,
+      attackerId: attacker.id,
+      targetId: target.id,
+      attackId: 'special',
+      damageDealt: special.damage,
+      resultingDamage: newDamage,
+      launchSpeed,
+      launchVector,
+      hitstopTicks: special.hitstopTicks,
+      contactPoint: {
+        x: (hitbox.current.x + hitbox.current.width * 0.5 + hurt.current.x + hurt.current.width * 0.5) * 0.5,
+        y: (hitbox.current.y + hitbox.current.height * 0.5 + hurt.current.y + hurt.current.height * 0.5) * 0.5,
+      },
+    });
+  }
+
+  if (maxHitstop > 0) {
+    world.hitstopTicksRemaining = Math.max(world.hitstopTicksRemaining, maxHitstop);
+  }
+}
