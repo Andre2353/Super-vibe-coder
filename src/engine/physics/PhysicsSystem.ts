@@ -49,6 +49,7 @@ export function stepPhysicsSystem(
       const wantsToLeaveRespawn =
         input.left ||
         input.right ||
+        input.downPressed ||
         input.jumpPressed ||
         input.quickAttackPressed ||
         input.heavyAttackPressed ||

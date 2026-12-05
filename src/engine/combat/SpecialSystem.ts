@@ -195,7 +195,11 @@ function executeSpecialPayload(
 
   if (special.behavior === 'blink_strike') {
     const blink = special.blinkDistance ?? 175;
-    player.physics.position.x += facing * blink;
+    const bounds = world.arena.cameraBounds;
+    const rawNextX = player.physics.position.x + facing * blink;
+    const clampedX = Math.max(bounds.left + 32, Math.min(bounds.right - 32, rawNextX));
+    player.physics.previousPosition.x = clampedX;
+    player.physics.position.x = clampedX;
     player.physics.velocity.x = facing * 180;
     player.combat.invulnerabilityTicks = Math.max(player.combat.invulnerabilityTicks, 8);
   }

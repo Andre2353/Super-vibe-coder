@@ -76,6 +76,8 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     }
   }
 
+  const hasBlueTeam = world.players.some((p) => p.team === 'blue');
+  const hasRedTeam = world.players.some((p) => p.team === 'red');
   const blueAlive = world.players.some((p) => p.team === 'blue' && p.combat.stocks > 0);
   const redAlive = world.players.some((p) => p.team === 'red' && p.combat.stocks > 0);
 
@@ -91,7 +93,7 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
       winnerId: null,
       winnerTeam: null,
     });
-  } else if (!blueAlive) {
+  } else if (hasBlueTeam && !blueAlive && hasRedTeam) {
     const isClassic1v1 = world.players.length === 2;
     world.phase = 'finished';
     world.outcome = isClassic1v1 ? 'p2_win' : 'red_win';
@@ -104,7 +106,7 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
       winnerId: world.winnerId,
       winnerTeam: 'red',
     });
-  } else if (!redAlive) {
+  } else if (hasRedTeam && !redAlive && hasBlueTeam) {
     const isClassic1v1 = world.players.length === 2;
     world.phase = 'finished';
     world.outcome = isClassic1v1 ? 'p1_win' : 'blue_win';
