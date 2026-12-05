@@ -1,154 +1,187 @@
-import {
-  CANVAS_HEIGHT,
-  CANVAS_WIDTH,
-  type ArenaDefinition,
-  type PlatformDefinition,
-} from '../types';
+import type { ArenaDefinition, PlatformDefinition } from '../types';
 import type { Camera } from './Camera';
+import type { PixelArtAtlas } from './PixelArtAtlas';
 
 /**
- * Procedural Dark Fantasy pixel-art renderer for all 4 arenas:
- * - Bastilha Flutuante (Battlefield)
- * - Ponte do Abismo (Flat Final Destination)
- * - Santuário das Ruínas (Mossy ancient temple + high side platforms)
- * - Forja Vulcânica (Volcanic anvil forge + molten lava & embers)
+ * 16-bit Pixel Art procedural renderer for all 4 Dark Fantasy arenas.
+ * Draws onto the low-res internal pixel buffer (640x360) using Bayer 4x4
+ * dithering, pixel clouds/moons, lit citadel windows, animated pixel torches,
+ * and pre-baked 16x16 tilesets from PixelArtAtlas.
  */
 export function renderParallaxSkyAndSilhouettes(
   ctx: CanvasRenderingContext2D,
   arena: ArenaDefinition,
   camera: Camera,
-  tick: number
+  atlas: PixelArtAtlas,
+  tick: number,
+  viewW: number,
+  viewH: number
 ): void {
-  const w = CANVAS_WIDTH;
-  const h = CANVAS_HEIGHT;
   const pal = arena.palette;
 
-  // Banded pixel-art sky gradient (8 discrete bands)
-  const bands = 8;
-  for (let i = 0; i < bands; i++) {
-    const ratio = i / (bands - 1);
-    ctx.fillStyle = blendHex(pal.skyTop, pal.skyBottom, ratio);
-    const y0 = Math.floor((i * h) / bands);
-    const y1 = Math.ceil(((i + 1) * h) / bands);
-    ctx.fillRect(0, y0, w, y1 - y0);
+  // 1. Discrete 16-bit sky bands with Bayer 4x4 ordered dithering transitions
+  const c0 = pal.skyTop;
+  const c1 = blendHex(pal.skyTop, pal.skyBottom, 0.35);
+  const c2 = blendHex(pal.skyTop, pal.skyBottom, 0.7);
+  const c3 = pal.skyBottom;
+  const c4 = blendHex(pal.skyBottom, pal.horizonGlow, 0.42);
+
+  const bands: Array<{ y: number; h: number; a: string; b?: string; t?: number }> = [
+    { y: 0, h: 52, a: c0 },
+    { y: 52, h: 16, a: c0, b: c1, t: 6 },
+    { y: 68, h: 56, a: c1 },
+    { y: 124, h: 16, a: c1, b: c2, t: 8 },
+    { y: 140, h: 64, a: c2 },
+    { y: 204, h: 16, a: c2, b: c3, t: 8 },
+    { y: 220, h: 64, a: c3 },
+    { y: 284, h: 20, a: c3, b: c4, t: 8 },
+    { y: 304, h: viewH - 304, a: c4 },
+  ];
+
+  for (const band of bands) {
+    if (band.b && band.t !== undefined) {
+      atlas.fillBayerDitherRect(ctx, 0, band.y, viewW, band.h, band.a, band.b, band.t);
+    } else {
+      ctx.fillStyle = band.a;
+      ctx.fillRect(0, band.y, viewW, band.h);
+    }
   }
 
-  // Horizon atmospheric glow
-  ctx.fillStyle = pal.horizonGlow;
-  ctx.globalAlpha = arena.id === 'forja_vulcanica' ? 0.36 : 0.28;
-  ctx.fillRect(0, Math.floor(h * 0.62), w, Math.floor(h * 0.38));
-  ctx.globalAlpha = 1;
+  // 2. Twinkling 1px pixel stars in upper sky
+  ctx.fillStyle = '#f0e6d2';
+  for (let i = 0; i < 18; i++) {
+    const sx = (i * 97 + 31) % viewW;
+    const sy = (i * 41 + 11) % 135;
+    if (((tick >> 4) + i) % 5 !== 0) {
+      ctx.fillRect(sx, sy, 1, 1);
+    }
+  }
 
-  // Celestial body / volcanic sun / jade moon
-  const moonX = Math.round(w * 0.72 - (camera.x - 800) * 0.06);
-  const moonY = Math.round(135 - (camera.y - 500) * 0.04);
-  const moonColor =
+  // 3. Stepped Pixel Moon / Volcanic Sun (no smooth circles or blur)
+  const moonX = Math.round(viewW * 0.74 - (camera.x - 800) * 0.03);
+  const moonY = Math.round(64 - (camera.y - 500) * 0.02);
+  const moonCore =
     arena.id === 'bastilha_flutuante'
-      ? '#e8c776'
+      ? '#f2d98d'
       : arena.id === 'santuario_das_ruinas'
-        ? '#8cf5c4'
+        ? '#9ff5cc'
         : arena.id === 'forja_vulcanica'
-          ? '#ff7b29'
-          : '#de4538';
-  ctx.fillStyle = moonColor;
-  ctx.globalAlpha = 0.22;
-  ctx.fillRect(moonX - 58, moonY - 58, 116, 116);
-  ctx.globalAlpha = 0.85;
-  ctx.fillRect(moonX - 42, moonY - 42, 84, 84);
-  ctx.globalAlpha = 1;
+          ? '#ff8533'
+          : '#e65045';
+  const moonRim =
+    arena.id === 'bastilha_flutuante'
+      ? '#c9a24b'
+      : arena.id === 'santuario_das_ruinas'
+        ? '#45a87a'
+        : '#a6261c';
+  drawPixelDisc(ctx, moonX, moonY, 22, moonRim);
+  drawPixelDisc(ctx, moonX - 1, moonY - 1, 18, moonCore);
 
-  // Far parallax silhouettes per arena
-  const farShiftX = Math.round(-(camera.x - 800) * 0.14);
+  // 4. Slow drifting pixel clouds
+  const cloudShift = Math.round((tick * 0.08 - (camera.x - 800) * 0.04) % (viewW + 120));
+  ctx.fillStyle = pal.midArchitecture;
+  for (let c = 0; c < 4; c++) {
+    const cx = ((c * 175 + cloudShift) % (viewW + 120)) - 60;
+    const cy = 42 + (c % 2) * 34;
+    ctx.fillRect(cx, cy, 48, 6);
+    ctx.fillRect(cx + 8, cy - 4, 30, 4);
+    ctx.fillRect(cx + 14, cy - 7, 14, 3);
+  }
+
+  // 5. Far parallax silhouettes + tiny lit windows
+  const farShiftX = Math.round(-(camera.x - 800) * 0.08);
   ctx.fillStyle = pal.farSilhouette;
   if (arena.id === 'bastilha_flutuante') {
-    const towers = [80, 250, 470, 740, 980, 1180];
+    const towers = [40, 130, 240, 370, 490, 585];
     towers.forEach((bx, idx) => {
       const tx = bx + farShiftX;
-      const th = 150 + (idx % 3) * 55;
-      const ty = Math.round(290 + Math.sin(tick * 0.02 + idx) * 5);
-      ctx.fillRect(tx, ty, 78, th);
-      ctx.fillRect(tx + 18, ty - 34, 42, 34);
-      ctx.fillRect(tx + 34, ty - 56, 10, 22);
+      const th = 95 + (idx % 3) * 28;
+      const ty = Math.round(150 + Math.sin(tick * 0.02 + idx) * 2);
+      ctx.fillStyle = pal.farSilhouette;
+      ctx.fillRect(tx, ty, 38, th);
+      ctx.fillRect(tx + 9, ty - 16, 20, 16);
+      ctx.fillRect(tx + 17, ty - 26, 4, 10);
+      // Warm lit gothic castle windows
+      ctx.fillStyle = '#e8c776';
+      ctx.fillRect(tx + 12, ty + 14, 3, 5);
+      ctx.fillRect(tx + 23, ty + 14, 3, 5);
+      ctx.fillRect(tx + 17, ty + 32, 4, 6);
     });
   } else if (arena.id === 'santuario_das_ruinas') {
-    // Ancient mossy temple pillars & broken aqueducts
-    const columns = [50, 220, 410, 640, 860, 1080, 1250];
+    const columns = [25, 110, 210, 325, 435, 540, 620];
     columns.forEach((bx, idx) => {
       const px = bx + farShiftX;
-      const topY = 185 + (idx % 3) * 48;
-      ctx.fillRect(px, topY, 54, h - topY);
-      ctx.fillRect(px - 10, topY, 74, 18);
+      const topY = 100 + (idx % 3) * 24;
+      ctx.fillStyle = pal.farSilhouette;
+      ctx.fillRect(px, topY, 26, viewH - topY);
+      ctx.fillRect(px - 4, topY, 34, 8);
       if (idx % 2 === 0) {
-        ctx.fillRect(px + 54, topY + 26, 120, 20);
+        ctx.fillRect(px + 26, topY + 14, 60, 10);
       }
+      ctx.fillStyle = pal.runeAccent;
+      ctx.fillRect(px + 11, topY + 24, 4, 12);
     });
   } else if (arena.id === 'forja_vulcanica') {
-    // Volcanic caldera ridges & rising smoke plumes
     const peaks = [
-      { x: -40, w: 320, y: 310 },
-      { x: 240, w: 280, y: 245 },
-      { x: 490, w: 340, y: 290 },
-      { x: 800, w: 310, y: 220 },
-      { x: 1060, w: 320, y: 275 },
+      { x: -20, w: 165, y: 155 },
+      { x: 120, w: 145, y: 125 },
+      { x: 245, w: 170, y: 145 },
+      { x: 400, w: 155, y: 112 },
+      { x: 530, w: 160, y: 140 },
     ];
     for (const pk of peaks) {
       const px = pk.x + farShiftX;
-      ctx.fillRect(px, pk.y, pk.w, h - pk.y);
-      ctx.fillRect(px + 48, pk.y - 36, pk.w - 96, 36);
+      ctx.fillStyle = pal.farSilhouette;
+      ctx.fillRect(px, pk.y, pk.w, viewH - pk.y);
+      ctx.fillRect(px + 24, pk.y - 16, pk.w - 48, 16);
+      // Glowing magma vent at caldera tip
+      ctx.fillStyle = '#ff6a1a';
+      ctx.fillRect(px + Math.floor(pk.w * 0.5) - 6, pk.y - 16, 12, 3);
     }
-    // Slow-drifting volcanic smoke columns
-    ctx.fillStyle = '#3b1d1b';
-    ctx.globalAlpha = 0.35;
-    for (let s = 0; s < 5; s++) {
-      const sx = 140 + s * 255 + farShiftX + Math.round(Math.sin(tick * 0.015 + s) * 14);
-      const sy = 140 + ((s * 53) % 90);
-      ctx.fillRect(sx, sy, 48, h - sy);
-    }
-    ctx.globalAlpha = 1;
   } else {
-    const pillars = [40, 210, 420, 650, 910, 1110, 1240];
+    const pillars = [20, 105, 210, 325, 455, 555, 620];
     pillars.forEach((bx, idx) => {
       const px = bx + farShiftX;
-      const pw = 66 + (idx % 2) * 28;
-      const topY = 230 + (idx % 3) * 40;
-      ctx.fillRect(px, topY, pw, h - topY);
-      ctx.fillRect(px + 12, topY - 26, pw - 24, 26);
+      const pw = 32 + (idx % 2) * 14;
+      const topY = 115 + (idx % 3) * 20;
+      ctx.fillStyle = pal.farSilhouette;
+      ctx.fillRect(px, topY, pw, viewH - topY);
+      ctx.fillRect(px + 6, topY - 12, pw - 12, 12);
+      ctx.fillStyle = pal.runeAccent;
+      ctx.fillRect(px + Math.floor(pw * 0.5) - 2, topY + 20, 4, 8);
     });
   }
 
-  // Mid parallax architecture
-  const midShiftX = Math.round(-(camera.x - 800) * 0.28);
+  // 6. Mid parallax battlements / ruined arches / hanging forge chains
+  const midShiftX = Math.round(-(camera.x - 800) * 0.16);
   ctx.fillStyle = pal.midArchitecture;
   for (let i = -1; i < 8; i++) {
-    const ax = i * 210 + midShiftX;
+    const ax = i * 105 + midShiftX;
     if (arena.id === 'santuario_das_ruinas') {
-      ctx.fillRect(ax, h - 250, 38, 250);
-      ctx.fillRect(ax - 8, h - 250, 54, 14);
-      ctx.fillRect(ax + 38, h - 210, 172, 22);
+      ctx.fillRect(ax, viewH - 125, 18, 125);
+      ctx.fillRect(ax - 4, viewH - 125, 26, 7);
+      ctx.fillRect(ax + 18, viewH - 104, 87, 10);
     } else if (arena.id === 'forja_vulcanica') {
-      // Hanging forge chains & iron girders
-      ctx.fillRect(ax + 80, 0, 10, 260);
-      ctx.fillRect(ax, h - 190, 54, 190);
-      ctx.fillRect(ax + 54, h - 160, 156, 26);
+      ctx.fillRect(ax + 40, 0, 4, 130);
+      ctx.fillRect(ax, viewH - 96, 26, 96);
+      ctx.fillRect(ax + 26, viewH - 80, 79, 12);
     } else {
-      ctx.fillRect(ax, h - 220, 44, 220);
-      ctx.fillRect(ax + 44, h - 190, 166, 32);
+      ctx.fillRect(ax, viewH - 110, 22, 110);
+      ctx.fillRect(ax + 22, viewH - 94, 83, 15);
     }
   }
 
-  // Volcanic lava river glow at bottom of viewport
+  // 7. Animated pixel lava surface for Forja Vulcânica
   if (arena.id === 'forja_vulcanica') {
-    const pulse = 0.5 + Math.sin(tick * 0.08) * 0.18;
-    ctx.fillStyle = '#c92a14';
-    ctx.globalAlpha = 0.65;
-    ctx.fillRect(0, h - 42, w, 42);
-    ctx.fillStyle = '#ff942e';
-    ctx.globalAlpha = pulse;
-    for (let lx = 0; lx < w; lx += 84) {
-      const waveY = h - 32 + Math.round(Math.sin(tick * 0.09 + lx * 0.03) * 4);
-      ctx.fillRect(lx, waveY, 56, 8);
+    ctx.fillStyle = '#a82010';
+    ctx.fillRect(0, viewH - 22, viewW, 22);
+    ctx.fillStyle = '#ff6a1a';
+    ctx.fillRect(0, viewH - 18, viewW, 8);
+    ctx.fillStyle = '#ffd166';
+    const shift = (tick >> 2) % 32;
+    for (let lx = -32; lx < viewW + 32; lx += 32) {
+      ctx.fillRect(lx + shift, viewH - 16, 14, 3);
     }
-    ctx.globalAlpha = 1;
   }
 }
 
@@ -159,137 +192,126 @@ export function renderWorldBackdropProps(
 ): void {
   const pal = arena.palette;
   if (arena.id === 'bastilha_flutuante') {
+    ctx.fillStyle = '#120e1a';
+    ctx.fillRect(428, 688, 744, 58);
     ctx.fillStyle = pal.stoneShadow;
-    ctx.fillRect(430, 688, 740, 56);
-    ctx.fillRect(520, 744, 560, 52);
-    ctx.fillRect(650, 796, 300, 48);
-    ctx.fillRect(745, 844, 110, 40);
+    ctx.fillRect(432, 688, 736, 54);
+    ctx.fillRect(520, 742, 560, 52);
+    ctx.fillRect(650, 794, 300, 48);
+    ctx.fillRect(745, 842, 110, 40);
 
+    // Ruined keep towers + animated torches
     ctx.fillStyle = pal.midArchitecture;
-    ctx.fillRect(405, 548, 56, 72);
-    ctx.fillRect(1139, 548, 56, 72);
+    ctx.fillRect(404, 548, 56, 72);
+    ctx.fillRect(1140, 548, 56, 72);
     for (let c = 0; c < 3; c++) {
-      ctx.fillRect(405 + c * 20, 536, 14, 12);
-      ctx.fillRect(1139 + c * 20, 536, 14, 12);
+      ctx.fillRect(404 + c * 20, 536, 14, 12);
+      ctx.fillRect(1140 + c * 20, 536, 14, 12);
     }
+    drawPixelTorch(ctx, 432, 536, tick);
+    drawPixelTorch(ctx, 1168, 536, tick + 7);
 
-    const pulse = 0.65 + Math.sin(tick * 0.08) * 0.25;
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = pal.runeAccent;
+    // Pulsing arcane rune core beneath island
+    const bright = (tick >> 3) % 2 === 0;
+    ctx.fillStyle = bright ? '#8ef5ff' : pal.runeAccent;
     ctx.fillRect(784, 712, 32, 32);
-    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(794, 722, 12, 12);
   } else if (arena.id === 'santuario_das_ruinas') {
-    // Foundation temple stairs & overgrown mossy monoliths
     ctx.fillStyle = pal.stoneShadow;
     ctx.fillRect(510, 691, 580, 54);
     ctx.fillRect(590, 745, 420, 48);
     ctx.fillRect(680, 793, 240, 44);
 
-    // Background ruined sanctuary columns flanking main altar
     ctx.fillStyle = pal.midArchitecture;
-    for (const cx of [500, 780, 1060]) {
+    for (const cx of [500, 782, 1064]) {
       ctx.fillRect(cx, 485, 36, 140);
       ctx.fillRect(cx - 8, 475, 52, 14);
     }
-    // Glowing emerald shrine sigil in center
-    const pulse = 0.55 + Math.sin(tick * 0.07) * 0.3;
-    ctx.fillStyle = pal.runeAccent;
-    ctx.globalAlpha = pulse;
-    ctx.fillRect(790, 525, 16, 46);
-    ctx.fillRect(782, 540, 32, 14);
-    ctx.globalAlpha = 1;
+    const bright = (tick >> 4) % 2 === 0;
+    ctx.fillStyle = bright ? '#9bf5c8' : pal.runeAccent;
+    ctx.fillRect(792, 525, 16, 46);
+    ctx.fillRect(784, 540, 32, 14);
   } else if (arena.id === 'forja_vulcanica') {
-    // Massive volcanic anvil supports descending into magma
     ctx.fillStyle = pal.stoneShadow;
     ctx.fillRect(390, 710, 150, 260);
     ctx.fillRect(725, 710, 150, 260);
     ctx.fillRect(1060, 710, 150, 260);
 
-    // Glowing magma conduits pulsing under the forge
-    const glow = 0.65 + Math.sin(tick * 0.1) * 0.25;
+    const hot = (tick >> 3) % 2 === 0;
     ctx.fillStyle = '#ff6a1a';
-    ctx.globalAlpha = glow;
     ctx.fillRect(540, 710, 185, 22);
     ctx.fillRect(875, 710, 185, 22);
-    ctx.fillStyle = '#ffd166';
+    ctx.fillStyle = hot ? '#ffe680' : '#ffae42';
     ctx.fillRect(575, 716, 115, 8);
     ctx.fillRect(910, 716, 115, 8);
-    ctx.globalAlpha = 1;
 
-    // Iron braziers on the forge rim
-    const flicker = (tick >> 2) % 2 === 0 ? '#ffd166' : '#ff5a1f';
-    for (const bx of [356, 1226]) {
-      ctx.fillStyle = pal.stonePrimary;
-      ctx.fillRect(bx, 602, 20, 38);
-      ctx.fillStyle = flicker;
-      ctx.fillRect(bx + 2, 584, 16, 18);
-    }
+    drawPixelTorch(ctx, 366, 616, tick);
+    drawPixelTorch(ctx, 1234, 616, tick + 5);
   } else {
     ctx.fillStyle = pal.stoneShadow;
-    const archXs = [360, 580, 800, 1020, 1200];
-    for (const ax of archXs) {
+    for (const ax of [360, 580, 800, 1020, 1200]) {
       ctx.fillRect(ax, 706, 58, 280);
     }
     ctx.fillStyle = pal.midArchitecture;
     ctx.fillRect(340, 706, 920, 26);
 
-    const flicker = (tick >> 2) % 2 === 0 ? '#ff9b42' : '#de4538';
-    for (const bx of [366, 1218]) {
-      ctx.fillStyle = pal.stonePrimary;
-      ctx.fillRect(bx, 594, 18, 36);
-      ctx.fillStyle = flicker;
-      ctx.fillRect(bx + 2, 578, 14, 16);
-    }
+    drawPixelTorch(ctx, 374, 608, tick);
+    drawPixelTorch(ctx, 1226, 608, tick + 9);
   }
 }
 
 export function renderPlatform(
   ctx: CanvasRenderingContext2D,
   arena: ArenaDefinition,
-  plat: PlatformDefinition
+  plat: PlatformDefinition,
+  atlas: PixelArtAtlas
 ): void {
-  const pal = arena.palette;
+  const tileset = atlas.getTileset(arena);
+  const px = Math.round(plat.x);
+  const py = Math.round(plat.y);
+  const pw = Math.round(plat.width);
+  const ph = Math.round(plat.height);
+
+  if (!tileset) {
+    ctx.fillStyle = arena.palette.stonePrimary;
+    ctx.fillRect(px, py, pw, ph);
+    return;
+  }
+
+  const tileWorldSize = 32; // 16px tile rendered at 2x world units -> 1:1 on 640x360 pixel buffer!
 
   if (plat.kind === 'solid') {
-    ctx.fillStyle = pal.stonePrimary;
-    ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+    for (let x = 0; x < pw; x += tileWorldSize) {
+      const drawW = Math.min(tileWorldSize, pw - x);
+      const srcW = Math.max(1, Math.round((drawW / tileWorldSize) * 16));
+      // Top cap row
+      const topH = Math.min(tileWorldSize, ph);
+      const srcTopH = Math.max(1, Math.round((topH / tileWorldSize) * 16));
+      ctx.drawImage(tileset.solidTop, 0, 0, srcW, srcTopH, px + x, py, drawW, topH);
 
-    ctx.fillStyle = pal.stoneHighlight;
-    ctx.fillRect(plat.x, plat.y, plat.width, 8);
-
-    // Moss trim for Santuário or molten rim for Forja
-    if (arena.id === 'santuario_das_ruinas') {
-      ctx.fillStyle = '#3f8c68';
-      for (let mx = plat.x + 12; mx < plat.x + plat.width - 28; mx += 54) {
-        ctx.fillRect(mx, plat.y + 4, 24, 6);
+      // Lower masonry body rows
+      for (let y = tileWorldSize; y < ph; y += tileWorldSize) {
+        const drawH = Math.min(tileWorldSize, ph - y);
+        const srcH = Math.max(1, Math.round((drawH / tileWorldSize) * 16));
+        ctx.drawImage(tileset.solidBody, 0, 0, srcW, srcH, px + x, py + y, drawW, drawH);
       }
     }
-
-    ctx.fillStyle = pal.stoneShadow;
-    ctx.fillRect(plat.x, plat.y + plat.height - 12, plat.width, 12);
-
-    for (let bx = plat.x + 48; bx < plat.x + plat.width - 16; bx += 64) {
-      ctx.fillRect(bx, plat.y + 8, 3, plat.height - 20);
-    }
-
-    ctx.fillStyle = pal.runeAccent;
-    ctx.globalAlpha = 0.75;
-    for (let rx = plat.x + 80; rx < plat.x + plat.width - 60; rx += 160) {
-      ctx.fillRect(rx, plat.y + 22, 24, 4);
-    }
-    ctx.globalAlpha = 1;
+    // Crisp 2-world-unit (1 buffer px) dark pixel outline around solid block
+    ctx.fillStyle = '#120e1a';
+    ctx.fillRect(px, py + ph - 2, pw, 2);
+    ctx.fillRect(px, py, 2, ph);
+    ctx.fillRect(px + pw - 2, py, 2, ph);
   } else {
-    ctx.fillStyle = pal.stoneShadow;
-    ctx.fillRect(plat.x + 6, plat.y + 6, plat.width - 12, plat.height);
-
-    ctx.fillStyle = pal.stonePrimary;
-    ctx.fillRect(plat.x, plat.y, plat.width, plat.height - 4);
-
-    ctx.fillStyle = pal.stoneHighlight;
-    ctx.fillRect(plat.x, plat.y, plat.width, 5);
-
-    ctx.fillStyle = pal.runeAccent;
-    ctx.fillRect(plat.x + 14, plat.y + 7, plat.width - 28, 3);
+    // Semisolid tiled beam / floating runic slab
+    for (let x = 0; x < pw; x += tileWorldSize) {
+      const drawW = Math.min(tileWorldSize, pw - x);
+      const srcW = Math.max(1, Math.round((drawW / tileWorldSize) * 16));
+      ctx.drawImage(tileset.semisolid, 0, 0, srcW, 12, px + x, py, drawW, ph);
+    }
+    ctx.fillStyle = '#120e1a';
+    ctx.fillRect(px, py, 2, ph);
+    ctx.fillRect(px + pw - 2, py, 2, ph);
   }
 }
 
@@ -299,14 +321,50 @@ export function renderRespawnPlatform(
   tick: number,
   accentColor: string
 ): void {
-  const alpha = 0.65 + Math.sin(tick * 0.16) * 0.22;
-  ctx.save();
-  ctx.globalAlpha = alpha;
+  const bright = (tick >> 2) % 2 === 0;
+  const px = Math.round(plat.x);
+  const py = Math.round(plat.y);
+  ctx.fillStyle = '#120e1a';
+  ctx.fillRect(px - 2, py - 2, plat.width + 4, 14);
+  ctx.fillStyle = bright ? '#ffffff' : accentColor;
+  ctx.fillRect(px, py, plat.width, 6);
   ctx.fillStyle = accentColor;
-  ctx.fillRect(plat.x, plat.y, plat.width, 6);
-  ctx.fillStyle = '#f0e6d2';
-  ctx.fillRect(plat.x + 14, plat.y + 6, plat.width - 28, 4);
-  ctx.restore();
+  ctx.fillRect(px + 12, py + 6, plat.width - 24, 4);
+}
+
+function drawPixelDisc(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+): void {
+  ctx.fillStyle = color;
+  for (let dy = -r; dy <= r; dy += 2) {
+    const span = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
+    ctx.fillRect(cx - span, cy + dy, span * 2, 2);
+  }
+}
+
+function drawPixelTorch(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  tick: number
+): void {
+  const frame = (tick >> 2) % 3;
+  // Iron brazier stand
+  ctx.fillStyle = '#120e1a';
+  ctx.fillRect(x - 10, y - 4, 20, 28);
+  ctx.fillStyle = '#474054';
+  ctx.fillRect(x - 8, y - 2, 16, 24);
+  // 3-frame animated pixel fire
+  ctx.fillStyle = '#de4538';
+  ctx.fillRect(x - 8, y - 16 - frame * 2, 16, 14 + frame * 2);
+  ctx.fillStyle = '#ff9b42';
+  ctx.fillRect(x - 6, y - 14 - ((frame + 1) % 2) * 2, 12, 10);
+  ctx.fillStyle = '#ffe680';
+  ctx.fillRect(x - 3, y - 10, 6, 6);
 }
 
 function blendHex(hexA: string, hexB: string, t: number): string {
@@ -315,5 +373,5 @@ function blendHex(hexA: string, hexB: string, t: number): string {
   const r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
   const g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
   const bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
-  return `rgb(${r}, ${g}, ${bl})`;
+  return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
 }
