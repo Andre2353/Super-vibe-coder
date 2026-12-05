@@ -115,5 +115,7 @@ O projeto é 100% estático e inclui `vercel.json` com rewrite SPA para todas as
 
 1. Publique o repositório na Vercel (build command: `npm run build`, output: `dist`).
 2. Na **Máquina 1 (Host)**, abra `/online` e clique em **Criar Nova Sala** para gerar um código `SVC-XXXX` e o link direto.
-3. Na **Máquina 2 (Guest)**, abra o link direto (`/online?room=SVC-XXXX`) ou digite o código e clique em **Conectar**.
-4. Na mesma rede Wi-Fi/LAN, o WebRTC negocia automaticamente rota direta (*host candidate*) com latência mínima.
+
+https://super-vibe-coder-8rkg69d63-lucas-f69a.vercel.app/
+4. Na **Máquina 2 (Guest)**, abra o link direto (`/online?room=SVC-XXXX`) ou digite o código e clique em **Conectar**.
+5. Na mesma rede Wi-Fi/LAN, o WebRTC negocia automaticamente rota direta (*host candidate*) com latência mínima.
