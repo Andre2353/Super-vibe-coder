@@ -69,15 +69,15 @@ export class CanvasRenderer {
     const bctx = this.bufferCtx;
     bctx.imageSmoothingEnabled = false;
 
-    const p1Feet = interpolatePosition(world.players[0], alpha);
-    const p2Feet = interpolatePosition(world.players[1], alpha);
+    const interpolatedFeetList = world.players.map((p) => interpolatePosition(p, alpha));
 
     const framingTargets: Vector2[] = [];
-    if (world.players[0].currentAction !== 'ko') {
-      framingTargets.push({ x: p1Feet.x, y: p1Feet.y - 40 });
-    }
-    if (world.players[1].currentAction !== 'ko') {
-      framingTargets.push({ x: p2Feet.x, y: p2Feet.y - 40 });
+    for (let i = 0; i < world.players.length; i++) {
+      const p = world.players[i]!;
+      if (!p.eliminated && p.currentAction !== 'ko') {
+        const feet = interpolatedFeetList[i]!;
+        framingTargets.push({ x: feet.x, y: feet.y - 40 });
+      }
     }
     camera.updateFraming(framingTargets, world.arena);
 
@@ -119,13 +119,23 @@ export class CanvasRenderer {
       }
     }
 
-    // Grounded elliptical pixel shadows under fighters (shrinking with height)
-    renderGroundedPixelShadow(bctx, world, world.players[0], p1Feet);
-    renderGroundedPixelShadow(bctx, world, world.players[1], p2Feet);
+    // Track duplicate characters for subtle team-color identification rings
+    const charCounts = new Map<string, number>();
+    for (const p of world.players) {
+      charCounts.set(p.characterId, (charCounts.get(p.characterId) ?? 0) + 1);
+    }
+
+    // Grounded elliptical pixel shadows under all living fighters
+    for (let i = 0; i < world.players.length; i++) {
+      renderGroundedPixelShadow(bctx, world, world.players[i]!, interpolatedFeetList[i]!);
+    }
 
     const inHitstop = world.hitstopTicksRemaining > 0;
-    spriteRenderer.renderPlayer(bctx, world.players[0], p1Feet, world.tick, inHitstop);
-    spriteRenderer.renderPlayer(bctx, world.players[1], p2Feet, world.tick, inHitstop);
+    for (let i = 0; i < world.players.length; i++) {
+      const p = world.players[i]!;
+      const isDuplicate = (charCounts.get(p.characterId) ?? 0) > 1;
+      spriteRenderer.renderPlayer(bctx, p, interpolatedFeetList[i]!, world.tick, inHitstop, isDuplicate);
+    }
 
     renderProjectilesAndSpecialVfx(bctx, world, alpha);
     particles.renderLayer(bctx, 'fg');

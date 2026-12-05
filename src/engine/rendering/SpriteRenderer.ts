@@ -49,15 +49,29 @@ export class SpriteRenderer {
     player: PlayerRuntime,
     interpolatedFeet: Vector2,
     worldTick: number,
-    inHitstop: boolean
+    inHitstop: boolean,
+    isDuplicateCharacter = false
   ): void {
-    if (player.currentAction === 'ko') {
+    if (player.currentAction === 'ko' || player.eliminated) {
       return;
     }
 
     const entry = this.entries.get(player.characterId);
     const img = this.ensureImageLoaded(player.characterId);
     const pose = computeProceduralPose(player, worldTick, inHitstop);
+
+    // Subtle team-colored identification ring under feet when duplicate characters exist
+    if (isDuplicateCharacter) {
+      const ringColor = player.team === 'blue' ? '#44d6e8' : '#ff5548';
+      const cx = Math.round(interpolatedFeet.x);
+      const cy = Math.round(interpolatedFeet.y);
+      ctx.save();
+      ctx.fillStyle = '#120e1a';
+      ctx.fillRect(cx - 20, cy - 2, 40, 6);
+      ctx.fillStyle = ringColor;
+      ctx.fillRect(cx - 18, cy, 36, 2);
+      ctx.restore();
+    }
 
     if (!entry || !img || !img.complete || img.naturalWidth === 0) {
       // Fallback silhouette while image finishes initial decode
@@ -153,7 +167,11 @@ export class SpriteRenderer {
   ): void {
     const cx = Math.round(feet.x);
     const tipY = Math.round(feet.y - player.profile.hurtbox.height - 14);
-    const badgeColor = player.id === 1 ? '#44d6e8' : '#ff5548';
+    const badgeColor = player.team === 'blue' ? '#44d6e8' : '#ff5548';
+    const label =
+      player.controlType === 'cpu'
+        ? `C${player.id}`
+        : `P${player.humanSlot ?? player.id}`;
 
     // Stepped pixel-art downward pointer triangle with 1px dark outline
     ctx.save();
@@ -170,7 +188,7 @@ export class SpriteRenderer {
     ctx.fillRect(cx - 2, tipY - 4, 4, 2);
 
     // Crisp 3x5 bitmap pixel font above pointer (2 world units = 1 internal buffer px)
-    drawBitmapPixelText(ctx, `P${player.id}`, cx, tipY - 26, badgeColor, '#120e1a', 2);
+    drawBitmapPixelText(ctx, label, cx, tipY - 26, badgeColor, '#120e1a', 2);
     ctx.restore();
   }
 

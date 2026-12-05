@@ -5,7 +5,7 @@ import {
   type Vector2,
 } from '../types';
 
-const MIN_CAMERA_ZOOM = 0.72;
+const MIN_CAMERA_ZOOM = 0.62;
 const MAX_CAMERA_ZOOM = 1.16;
 const HORIZONTAL_PADDING = 250;
 const VERTICAL_PADDING = 185;
