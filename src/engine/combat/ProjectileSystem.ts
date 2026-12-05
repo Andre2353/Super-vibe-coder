@@ -367,7 +367,9 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       target.combat.respawnPlatformTicks = 0;
       target.combat.hurtFlashTicks = 8;
 
-      maxHitstop = Math.max(maxHitstop, proj.hitstopTicks);
+      const appliedHitstop =
+        world.players.length > 2 ? Math.min(2, proj.hitstopTicks) : proj.hitstopTicks;
+      maxHitstop = Math.max(maxHitstop, appliedHitstop);
 
       world.emitEvent({
         type: 'hit_landed',

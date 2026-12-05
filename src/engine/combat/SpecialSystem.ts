@@ -64,8 +64,13 @@ export function stepPrePhysicsSpecialStates(
     }
 
     if (combat.activeSpecial) {
-      advanceActiveSpecial(world, player);
-      continue;
+      // Never allow special to remain stuck while in hitstun or dodge
+      if (combat.hitstunTicks > 0 || combat.dodgeTicksRemaining > 0) {
+        combat.activeSpecial = null;
+      } else {
+        advanceActiveSpecial(world, player);
+        continue;
+      }
     }
 
     const canStartSpecial =
@@ -162,7 +167,7 @@ function advanceActiveSpecial(world: World, player: PlayerRuntime): void {
   }
 
   const totalTicks = special.startupTicks + special.activeTicks + special.recoveryTicks;
-  if (active.tickInMove >= totalTicks) {
+  if (active.tickInMove >= totalTicks || active.tickInMove > 48) {
     player.combat.activeSpecial = null;
   }
 }

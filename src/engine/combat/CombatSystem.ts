@@ -117,14 +117,25 @@ export function stepPrePhysicsCombatStates(
       if (inDodgeIframes && combat.invulnerabilityTicks < 1) {
         combat.invulnerabilityTicks = 1;
       }
+      // Always guarantee activeAttack cannot freeze if a dodge overlaps
+      combat.activeAttack = null;
       continue;
     }
 
     if (combat.activeAttack) {
       combat.activeAttack.tickInMove += 1;
       const def = player.profile.attacks[combat.activeAttack.attackId];
-      if (combat.activeAttack.tickInMove >= getAttackTotalTicks(def)) {
+      const totalTicks = getAttackTotalTicks(def);
+      const inLateRecovery =
+        combat.activeAttack.tickInMove >= def.startupTicks + def.activeTicks + Math.ceil(def.recoveryTicks * 0.5);
+
+      if (combat.activeAttack.tickInMove >= totalTicks || combat.activeAttack.tickInMove > 45) {
         combat.activeAttack = null;
+      } else if (inLateRecovery && player.buffer.dodgeTicks > 0 && combat.dodgeCooldownTicks === 0) {
+        // Allow crisp dodge-cancel during late recovery so attacks never feel stuck
+        combat.activeAttack = null;
+        startPlayerDodge(world, player, input);
+        continue;
       } else {
         continue;
       }

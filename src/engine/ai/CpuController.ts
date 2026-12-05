@@ -144,12 +144,15 @@ export class CpuController {
       return 0;
     }
 
-    // 3. THROTTLED TACTICAL DECISION
+    // 3. THROTTLED TACTICAL DECISION (never hold stale action bits across cooldown ticks!)
     if (mem.decisionCooldown > 0) {
       mem.decisionCooldown -= 1;
       return mem.cachedMoveMask;
     }
     mem.decisionCooldown = tune.decisionInterval;
+
+    // Release previously pressed action bits so consecutive attacks always trigger fresh edges
+    mem.previousMask &= ~(INPUT_BIT_QUICK | INPUT_BIT_HEAVY | INPUT_BIT_SPECIAL | INPUT_BIT_DODGE);
 
     let mask = 0;
     const dx = target.physics.position.x - self.physics.position.x;
