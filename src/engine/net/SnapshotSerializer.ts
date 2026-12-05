@@ -107,8 +107,8 @@ export function captureWorldSnapshot(
     winnerId: world.winnerId,
     hitstop: world.hitstopTicksRemaining,
     players: [
-      capturePlayer(world.players[0]),
-      capturePlayer(world.players[1]),
+      capturePlayer(world.players[0]!),
+      capturePlayer(world.players[1]!),
     ],
     projectiles: world.projectiles
       .filter((p) => p.active)
@@ -229,6 +229,7 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
     return {
       id: ps.id,
       ownerId: ps.o,
+      ownerTeam: world.getPlayerById(ps.o)?.team ?? (ps.o === 1 ? 'blue' : 'red'),
       archetype: ps.ar,
       shape: ps.sh,
       position: { x: ps.x, y: ps.y },

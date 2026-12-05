@@ -1,4 +1,5 @@
 import type { World } from '../core/World';
+import { createEmptyInputFrame } from '../input/InputManager';
 import type { PlayerInputFrame, PlayerRuntime } from '../types';
 import { getArenaById } from '../../data/arenas';
 import { resolvePlatformCollisions } from './PlatformSystem';
@@ -8,6 +9,7 @@ const DOUBLE_TAP_DOWN_WINDOW_TICKS = 14;
 const DROP_THROUGH_GUARD_TICKS = 12;
 const HITSTUN_AIR_DRAG = 1.85;
 const PLAYER_PUSH_FORCE = 260;
+const EMPTY_INPUT = createEmptyInputFrame();
 
 function moveToward(current: number, target: number, maxDelta: number): number {
   if (Math.abs(target - current) <= maxDelta) {
@@ -18,14 +20,14 @@ function moveToward(current: number, target: number, maxDelta: number): number {
 
 export function stepPhysicsSystem(
   world: World,
-  inputs: readonly [PlayerInputFrame, PlayerInputFrame],
+  inputs: readonly PlayerInputFrame[],
   fixedDt: number
 ): void {
   const arena = world.arena.id ? world.arena : getArenaById('bastilha_flutuante');
 
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
-    const input = inputs[i]!;
+    const input = inputs[i] ?? EMPTY_INPUT;
 
     player.physics.previousPosition.x = player.physics.position.x;
     player.physics.previousPosition.y = player.physics.position.y;
@@ -79,7 +81,11 @@ export function stepPhysicsSystem(
     }
   }
 
-  resolveSoftPlayerSeparation(world.players[0], world.players[1], fixedDt);
+  for (let i = 0; i < world.players.length; i++) {
+    for (let j = i + 1; j < world.players.length; j++) {
+      resolveSoftPlayerSeparation(world.players[i]!, world.players[j]!, fixedDt);
+    }
+  }
 }
 
 function stepSinglePlayerPhysics(

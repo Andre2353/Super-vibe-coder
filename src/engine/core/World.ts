@@ -7,21 +7,30 @@ import {
 import type {
   ArenaDefinition,
   FacingDirection,
+  FighterSlotConfig,
   GameplayEvent,
   MatchOutcome,
   MatchPhase,
   PlayerRuntime,
   PlayerSlot,
   ProjectileRuntime,
+  TeamId,
   Vector2,
 } from '../types';
 import { SeededRng } from './SeededRng';
+import {
+  MAX_FIGHTERS,
+  MIN_FIGHTERS,
+  resolveFighterSpawnPoint,
+} from './TeamConfig';
 
 export interface WorldConfig {
   seed?: number;
   arenaId?: ArenaDefinition['id'];
   p1CharacterId?: string;
   p2CharacterId?: string;
+  fighters?: FighterSlotConfig[];
+  friendlyFire?: boolean;
   stocks?: number;
 }
 
@@ -38,15 +47,23 @@ export function clampStocks(stocks: number): number {
 }
 
 export function createPlayerRuntime(
-  slot: PlayerSlot,
-  characterId: string,
+  cfg: FighterSlotConfig,
+  slotNumber: PlayerSlot,
   spawnPosition: Vector2,
   facing: FacingDirection,
   stocks: number
 ): PlayerRuntime {
-  const profile = getFighterProfile(characterId);
+  const profile = getFighterProfile(cfg.characterId);
   return {
-    id: slot,
+    id: slotNumber,
+    slotId: cfg.slotId,
+    team: cfg.team,
+    controlType: cfg.controlType,
+    humanSlot: cfg.humanSlot,
+    cpuDifficulty: cfg.cpuDifficulty,
+    eliminated: false,
+    lastHitById: null,
+    stats: { kos: 0, damageDealt: 0 },
     characterId: profile.characterId,
     displayName: profile.displayName,
     profile,
@@ -102,7 +119,8 @@ export class World {
   public rng: SeededRng;
   public arena: ArenaDefinition;
   public maxStocks: number;
-  public players: [PlayerRuntime, PlayerRuntime];
+  public friendlyFire: boolean;
+  public players: [PlayerRuntime, PlayerRuntime, ...PlayerRuntime[]];
   public hitstopTicksRemaining = 0;
   public nextAttackInstanceId = 1;
   public nextProjectileId = 1;
@@ -111,21 +129,29 @@ export class World {
   public phase: MatchPhase = 'fighting';
   public outcome: MatchOutcome = null;
   public winnerId: PlayerSlot | null = null;
+  public winnerTeam: TeamId | null = null;
   public pendingEvents: GameplayEvent[] = [];
 
-  private p1CharId: string;
-  private p2CharId: string;
+  private fighterConfigs: FighterSlotConfig[];
 
   constructor(config: WorldConfig = {}) {
     this.seed = config.seed ?? DEFAULT_SEED;
     this.rng = new SeededRng(this.seed);
     this.arena = config.arenaId ? getArenaById(config.arenaId) : BASTILHA_FLUTUANTE;
     this.maxStocks = clampStocks(config.stocks ?? DEFAULT_STOCKS);
-    this.p1CharId = config.p1CharacterId ?? DEFAULT_P1_ID;
-    this.p2CharId = config.p2CharacterId ?? DEFAULT_P2_ID;
+    this.friendlyFire = config.friendlyFire ?? false;
+    this.fighterConfigs = resolveInitialConfigs(config);
 
     this.players = this.buildInitialPlayers();
     this.emitEvent({ type: 'match_started', tick: 0, arenaId: this.arena.id });
+  }
+
+  public get fighters(): PlayerRuntime[] {
+    return this.players;
+  }
+
+  public getPlayerById(id: PlayerSlot): PlayerRuntime | undefined {
+    return this.players.find((p) => p.id === id);
   }
 
   public reset(overrides: Partial<WorldConfig> = {}): void {
@@ -138,11 +164,18 @@ export class World {
     if (overrides.stocks !== undefined) {
       this.maxStocks = clampStocks(overrides.stocks);
     }
-    if (overrides.p1CharacterId !== undefined) {
-      this.p1CharId = overrides.p1CharacterId;
+    if (overrides.friendlyFire !== undefined) {
+      this.friendlyFire = overrides.friendlyFire;
     }
-    if (overrides.p2CharacterId !== undefined) {
-      this.p2CharId = overrides.p2CharacterId;
+    if (overrides.fighters !== undefined) {
+      this.fighterConfigs = sanitizeFighterConfigs(overrides.fighters);
+    } else if (overrides.p1CharacterId !== undefined || overrides.p2CharacterId !== undefined) {
+      if (overrides.p1CharacterId !== undefined && this.fighterConfigs[0]) {
+        this.fighterConfigs[0] = { ...this.fighterConfigs[0], characterId: overrides.p1CharacterId };
+      }
+      if (overrides.p2CharacterId !== undefined && this.fighterConfigs[1]) {
+        this.fighterConfigs[1] = { ...this.fighterConfigs[1], characterId: overrides.p2CharacterId };
+      }
     }
 
     this.tick = 0;
@@ -155,6 +188,7 @@ export class World {
     this.phase = 'fighting';
     this.outcome = null;
     this.winnerId = null;
+    this.winnerTeam = null;
     this.pendingEvents = [];
     this.players = this.buildInitialPlayers();
     this.emitEvent({ type: 'match_started', tick: 0, arenaId: this.arena.id });
@@ -174,7 +208,7 @@ export class World {
     const id = this.nextAttackInstanceId;
     this.nextAttackInstanceId += 1;
     this.hitRegistry.set(id, new Set<PlayerSlot>());
-    if (this.hitRegistry.size > 32) {
+    if (this.hitRegistry.size > 96) {
       const oldestKey = this.hitRegistry.keys().next().value;
       if (oldestKey !== undefined) {
         this.hitRegistry.delete(oldestKey);
@@ -196,32 +230,61 @@ export class World {
     return events;
   }
 
-  private buildInitialPlayers(): [PlayerRuntime, PlayerRuntime] {
-    const spawn1 = this.arena.spawnPoints[0];
-    const spawn2 = this.arena.spawnPoints[1];
-    const p1 = createPlayerRuntime(1, this.p1CharId, spawn1, 1, this.maxStocks);
-    const p2 = createPlayerRuntime(2, this.p2CharId, spawn2, -1, this.maxStocks);
+  private buildInitialPlayers(): [PlayerRuntime, PlayerRuntime, ...PlayerRuntime[]] {
+    const total = this.fighterConfigs.length;
+    const teamCounters: Record<TeamId, number> = { blue: 0, red: 0 };
 
-    const mainGround = this.arena.platforms.find(
-      (plat) =>
-        spawn1.x >= plat.x &&
-        spawn1.x <= plat.x + plat.width &&
-        Math.abs(spawn1.y - plat.y) <= 2
-    );
-    if (mainGround) {
-      p1.physics.groundedPlatformId = mainGround.id;
-    }
+    const built = this.fighterConfigs.map((cfg, idx) => {
+      const slotNumber = (idx + 1) as PlayerSlot;
+      const indexInTeam = teamCounters[cfg.team];
+      teamCounters[cfg.team] += 1;
 
-    const mainGround2 = this.arena.platforms.find(
-      (plat) =>
-        spawn2.x >= plat.x &&
-        spawn2.x <= plat.x + plat.width &&
-        Math.abs(spawn2.y - plat.y) <= 2
-    );
-    if (mainGround2) {
-      p2.physics.groundedPlatformId = mainGround2.id;
-    }
+      const spawn = resolveFighterSpawnPoint(this.arena, cfg.team, indexInTeam, total);
+      const facing: FacingDirection = cfg.team === 'blue' ? 1 : -1;
+      const player = createPlayerRuntime(cfg, slotNumber, spawn, facing, this.maxStocks);
 
-    return [p1, p2];
+      const groundPlat = this.arena.platforms.find(
+        (plat) =>
+          spawn.x >= plat.x &&
+          spawn.x <= plat.x + plat.width &&
+          Math.abs(spawn.y - plat.y) <= 2
+      );
+      if (groundPlat) {
+        player.physics.groundedPlatformId = groundPlat.id;
+      }
+
+      return player;
+    });
+    return built as [PlayerRuntime, PlayerRuntime, ...PlayerRuntime[]];
   }
+}
+
+function resolveInitialConfigs(config: WorldConfig): FighterSlotConfig[] {
+  if (config.fighters && config.fighters.length >= MIN_FIGHTERS) {
+    return sanitizeFighterConfigs(config.fighters);
+  }
+  return [
+    {
+      slotId: 0,
+      characterId: config.p1CharacterId ?? DEFAULT_P1_ID,
+      team: 'blue',
+      controlType: 'human',
+      humanSlot: 1,
+    },
+    {
+      slotId: 1,
+      characterId: config.p2CharacterId ?? DEFAULT_P2_ID,
+      team: 'red',
+      controlType: 'human',
+      humanSlot: 2,
+    },
+  ];
+}
+
+function sanitizeFighterConfigs(configs: readonly FighterSlotConfig[]): FighterSlotConfig[] {
+  const clamped = configs.slice(0, MAX_FIGHTERS);
+  return clamped.map((cfg, idx) => ({
+    ...cfg,
+    slotId: idx,
+  }));
 }

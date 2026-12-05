@@ -3,7 +3,7 @@ import { CpuController } from '../ai/CpuController';
 import { AudioEngine } from '../audio/AudioEngine';
 import { ParticleSystem } from '../effects/ParticleSystem';
 import { ScreenShake } from '../effects/ScreenShake';
-import { InputManager } from '../input/InputManager';
+import { InputManager, createEmptyInputFrame } from '../input/InputManager';
 import { Camera } from '../rendering/Camera';
 import { CanvasRenderer } from '../rendering/CanvasRenderer';
 import { DebugRenderer } from '../rendering/DebugRenderer';
@@ -67,8 +67,7 @@ export class GameEngine {
 
     this.spriteRenderer.preloadFighters([
       ...ROSTER_IDS,
-      this.world.players[0].characterId,
-      this.world.players[1].characterId,
+      ...this.world.players.map((p) => p.characterId),
     ]);
 
     this.camera.resetToArena(this.world.arena);
@@ -122,10 +121,7 @@ export class GameEngine {
       return;
     }
     this.world.reset(overrides);
-    this.spriteRenderer.preloadFighters([
-      this.world.players[0].characterId,
-      this.world.players[1].characterId,
-    ]);
+    this.spriteRenderer.preloadFighters(this.world.players.map((p) => p.characterId));
     this.particles.reset(this.world.seed ^ 0x10203040);
     this.screenShake.reset(this.world.seed ^ 0x50607080);
     this.camera.resetToArena(this.world.arena);
@@ -191,12 +187,22 @@ export class GameEngine {
 
   private handleFixedUpdate(fixedDt: number): void {
     if (this.world.phase === 'fighting') {
-      const p1Input = this.input.consumePlayerFrame(1);
-      const p2Input =
-        this.cpuDifficulty !== 'off'
-          ? this.cpu.computeInputFrame(this.world, 2, this.cpuDifficulty)
-          : this.input.consumePlayerFrame(2);
-      stepWorldTick(this.world, [p1Input, p2Input], fixedDt);
+      const p1Raw = this.input.consumePlayerFrame(1);
+      const p2Raw = this.input.consumePlayerFrame(2);
+      const inputs = this.world.players.map((player) => {
+        if (player.controlType === 'cpu') {
+          const level = player.cpuDifficulty ?? (this.cpuDifficulty === 'off' ? 'medium' : this.cpuDifficulty);
+          return this.cpu.computeInputFrame(this.world, player.id, level);
+        }
+        if (this.world.players.length === 2 && player.id === 2 && this.cpuDifficulty !== 'off') {
+          return this.cpu.computeInputFrame(this.world, player.id, this.cpuDifficulty);
+        }
+        if (player.humanSlot === 1) return p1Raw;
+        if (player.humanSlot === 2) return p2Raw;
+        return createEmptyInputFrame();
+      });
+
+      stepWorldTick(this.world, inputs, fixedDt);
       this.processWorldEvents();
       this.emitRunningEffects();
       this.emitProjectileTrails();
@@ -342,9 +348,13 @@ export class GameEngine {
       return;
     }
 
-    const p1 = this.world.players[0];
-    const p2 = this.world.players[1];
-    const sig = `${this.world.phase}|${this.world.outcome ?? ''}|${this.world.arena.id}|${this.debugEnabled}|${this.cpuDifficulty}|${Math.round(p1.combat.damage)}|${p1.combat.stocks}|${p1.characterId}|${p1.combat.specialCooldownTicks > 0 ? 1 : 0}|${p1.combat.invulnerabilityTicks > 0 ? 1 : 0}|${Math.round(p2.combat.damage)}|${p2.combat.stocks}|${p2.characterId}|${p2.combat.specialCooldownTicks > 0 ? 1 : 0}|${p2.combat.invulnerabilityTicks > 0 ? 1 : 0}`;
+    const pSig = this.world.players
+      .map(
+        (p) =>
+          `${p.id}:${p.team}:${p.characterId}:${Math.round(p.combat.damage)}:${p.combat.stocks}:${p.eliminated ? 1 : 0}:${p.combat.specialCooldownTicks > 0 ? 1 : 0}:${p.combat.invulnerabilityTicks > 0 ? 1 : 0}`
+      )
+      .join(',');
+    const sig = `${this.world.phase}|${this.world.outcome ?? ''}|${this.world.arena.id}|${this.world.friendlyFire ? 1 : 0}|${this.debugEnabled}|${this.cpuDifficulty}|${pSig}`;
 
     if (sig === this.lastHudSignature && !forceByCadence) {
       return;

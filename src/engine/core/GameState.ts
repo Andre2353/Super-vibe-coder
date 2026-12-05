@@ -16,6 +16,7 @@ import {
   resolveMeleeSpecialHits,
   stepPrePhysicsSpecialStates,
 } from '../combat/SpecialSystem';
+import { createEmptyInputFrame } from '../input/InputManager';
 import { stepPhysicsSystem } from '../physics/PhysicsSystem';
 import {
   FIXED_DT,
@@ -32,14 +33,16 @@ const portraitMap = new Map<string, string>(
   manifest.fighters.map((entry) => [entry.id, entry.portrait])
 );
 
+const EMPTY_INPUT = createEmptyInputFrame();
+
 /**
- * Executes a single authoritative 60 Hz simulation tick on `World`.
+ * Executes a single authoritative 60 Hz simulation tick on `World` (2 to 6 fighters).
  * Purely deterministic: depends solely on current `World` state and the
- * two `PlayerInputFrame` snapshots for this tick.
+ * `PlayerInputFrame` snapshots for this tick.
  */
 export function stepWorldTick(
   world: World,
-  inputs: readonly [PlayerInputFrame, PlayerInputFrame],
+  inputs: readonly PlayerInputFrame[],
   fixedDt: number = FIXED_DT
 ): void {
   if (world.phase !== 'fighting') {
@@ -67,11 +70,11 @@ export function stepWorldTick(
 
 function captureHitstopInputPresses(
   world: World,
-  inputs: readonly [PlayerInputFrame, PlayerInputFrame]
+  inputs: readonly PlayerInputFrame[]
 ): void {
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
-    const input = inputs[i]!;
+    const input = inputs[i] ?? EMPTY_INPUT;
     if (input.jumpPressed) {
       player.buffer.jumpTicks = 5;
     }
@@ -103,15 +106,20 @@ export function buildMatchHudSnapshot(
     phase: world.phase,
     outcome: world.outcome,
     winnerId: world.winnerId,
+    winnerTeam: world.winnerTeam,
+    friendlyFire: world.friendlyFire,
     arenaId: world.arena.id,
     arenaName: world.arena.name,
     debugEnabled,
     fps,
     cpuDifficulty,
-    players: [
-      buildPlayerHudSnapshot(world, world.players[0], false),
-      buildPlayerHudSnapshot(world, world.players[1], cpuDifficulty !== 'off'),
-    ],
+    players: world.players.map((p) =>
+      buildPlayerHudSnapshot(
+        world,
+        p,
+        p.controlType === 'cpu' || (world.players.length === 2 && p.id === 2 && cpuDifficulty !== 'off')
+      )
+    ),
   };
 }
 
@@ -122,6 +130,12 @@ function buildPlayerHudSnapshot(
 ): PlayerHudSnapshot {
   return {
     id: player.id,
+    slotId: player.slotId,
+    team: player.team,
+    controlType: isCpu ? 'cpu' : player.controlType,
+    eliminated: player.eliminated,
+    kos: player.stats.kos,
+    damageDealt: Math.round(player.stats.damageDealt),
     characterId: player.characterId,
     displayName: player.displayName,
     portraitUrl:
