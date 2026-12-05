@@ -59,6 +59,7 @@ describe('Stage 1 — 4 Maps, Ranged Projectiles, 16-Fighter Roster & CPU AI', (
     world.projectiles.push({
       id: world.allocateProjectileId(),
       ownerId: 1,
+      ownerTeam: 'blue',
       archetype: 'linear',
       shape: 'bolt',
       position: { x: 740, y: 590 },
@@ -146,6 +147,7 @@ describe('Stage 1 — 4 Maps, Ranged Projectiles, 16-Fighter Roster & CPU AI', (
     world.projectiles.push({
       id: world.allocateProjectileId(),
       ownerId: 1,
+      ownerTeam: 'blue',
       archetype: 'linear',
       shape: 'orb',
       position: { x: p2.physics.position.x - 16, y: p2.physics.position.y - 40 },
