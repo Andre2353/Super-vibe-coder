@@ -3,7 +3,10 @@ import type { SpriteStateName } from '../../types/manifest';
 import type { World } from '../core/World';
 import type {
   ArenaId,
+  ControlType,
+  CpuDifficulty,
   FacingDirection,
+  FighterSlotConfig,
   GameplayEvent,
   MatchOutcome,
   MatchPhase,
@@ -13,23 +16,42 @@ import type {
   ProjectileArchetype,
   ProjectileRuntime,
   ProjectileShape,
+  TeamId,
 } from '../types';
+
+export type OnlineMatchMode = '1v1' | '2v2';
+export type OnlinePlayerSlot = 1 | 2 | 3 | 4;
+
+export interface NetLobbySlot {
+  slot: OnlinePlayerSlot;
+  team: TeamId;
+  controlType: ControlType;
+  peerId: string | null;
+  connected: boolean;
+  characterId: string;
+  ready: boolean;
+  cpuDifficulty: Exclude<CpuDifficulty, 'off'>;
+}
 
 export interface NetLobbyState {
   roomCode: string;
+  mode: OnlineMatchMode;
   arenaId: ArenaId;
   stocks: number;
-  p1CharacterId: string;
-  p2CharacterId: string;
-  hostReady: boolean;
-  guestReady: boolean;
+  friendlyFire: boolean;
+  slots: NetLobbySlot[];
   matchStarted: boolean;
   seed: number;
 }
 
 export interface NetPlayerSnapshot {
   id: PlayerSlot;
+  t: TeamId;
   c: string;
+  ct: ControlType;
+  el: 0 | 1;
+  k: number;
+  dd: number;
   x: number;
   y: number;
   vx: number;
@@ -76,24 +98,41 @@ export interface NetWorldSnapshot {
   phase: MatchPhase;
   outcome: MatchOutcome;
   winnerId: PlayerSlot | null;
+  winnerTeam: TeamId | null;
   hitstop: number;
-  players: [NetPlayerSnapshot, NetPlayerSnapshot];
+  players: NetPlayerSnapshot[];
   projectiles: NetProjectileSnapshot[];
   events: GameplayEvent[];
 }
 
 export type NetMessage =
-  | { type: 'lobby_sync'; state: NetLobbyState }
-  | { type: 'guest_choice'; characterId: string; ready: boolean }
-  | { type: 'input'; tick: number; mask: number }
+  | { type: 'lobby_sync'; seq?: number; state: NetLobbyState }
+  | { type: 'slot_assign'; seq?: number; slot: OnlinePlayerSlot }
+  | { type: 'guest_choice'; seq?: number; characterId?: string; ready?: boolean; team?: TeamId }
+  | { type: 'input'; tick: number; mask: number; edgeMask?: number }
   | { type: 'snapshot'; snapshot: NetWorldSnapshot }
   | { type: 'ping'; sentAt: number }
   | { type: 'pong'; sentAt: number }
-  | { type: 'rematch' }
-  | { type: 'return_lobby' };
+  | { type: 'ack'; seq: number }
+  | { type: 'rematch'; seq?: number }
+  | { type: 'return_lobby'; seq?: number };
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+export function buildFighterConfigsFromLobby(lobby: NetLobbyState): FighterSlotConfig[] {
+  return lobby.slots.map((slot, idx) => {
+    const isCpu = slot.controlType === 'cpu' || !slot.connected;
+    return {
+      slotId: idx,
+      characterId: slot.characterId,
+      team: slot.team,
+      controlType: isCpu ? 'cpu' : 'human',
+      humanSlot: !isCpu && slot.slot === 1 ? 1 : undefined,
+      cpuDifficulty: isCpu ? slot.cpuDifficulty : undefined,
+    };
+  });
 }
 
 export function captureWorldSnapshot(
@@ -105,11 +144,9 @@ export function captureWorldSnapshot(
     phase: world.phase,
     outcome: world.outcome,
     winnerId: world.winnerId,
+    winnerTeam: world.winnerTeam,
     hitstop: world.hitstopTicksRemaining,
-    players: [
-      capturePlayer(world.players[0]!),
-      capturePlayer(world.players[1]!),
-    ],
+    players: world.players.map((p) => capturePlayer(p)),
     projectiles: world.projectiles
       .filter((p) => p.active)
       .map((p) => ({
@@ -136,7 +173,12 @@ export function captureWorldSnapshot(
 function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
   return {
     id: p.id,
+    t: p.team,
     c: p.characterId,
+    ct: p.controlType,
+    el: p.eliminated ? 1 : 0,
+    k: p.stats.kos,
+    dd: Math.round(p.stats.damageDealt),
     x: round1(p.physics.position.x),
     y: round1(p.physics.position.y),
     vx: round1(p.physics.velocity.x),
@@ -170,11 +212,19 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
   world.phase = snap.phase;
   world.outcome = snap.outcome;
   world.winnerId = snap.winnerId;
+  world.winnerTeam = snap.winnerTeam ?? null;
   world.hitstopTicksRemaining = snap.hitstop;
 
-  for (let i = 0; i < 2; i++) {
+  const count = Math.min(snap.players.length, world.players.length);
+  for (let i = 0; i < count; i++) {
     const src = snap.players[i]!;
     const dst = world.players[i]!;
+
+    dst.team = src.t;
+    dst.controlType = src.ct;
+    dst.eliminated = src.el === 1;
+    dst.stats.kos = src.k;
+    dst.stats.damageDealt = src.dd;
 
     if (dst.characterId !== src.c) {
       const profile = getFighterProfile(src.c);
@@ -265,11 +315,13 @@ export function serializeNetMessage(msg: NetMessage): string {
 
 const VALID_MSG_TYPES = new Set<NetMessage['type']>([
   'lobby_sync',
+  'slot_assign',
   'guest_choice',
   'input',
   'snapshot',
   'ping',
   'pong',
+  'ack',
   'rematch',
   'return_lobby',
 ]);

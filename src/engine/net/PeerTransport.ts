@@ -1,36 +1,45 @@
 import Peer, { type DataConnection } from 'peerjs';
-import {
-  deserializeNetMessage,
-  serializeNetMessage,
-  type NetMessage,
-} from './SnapshotSerializer';
+import { deserializeNetMessage, type NetMessage } from './SnapshotSerializer';
 
 export type ConnectionKind = 'unknown' | 'lan' | 'p2p' | 'relay';
 
+export interface SendOptions {
+  /**
+   * When true, skips sending if the underlying WebRTC DataChannel send buffer is congested.
+   * Prevents multi-second lag spirals during transient internet packet loss.
+   */
+  droppable?: boolean;
+}
+
 export interface TransportCallbacks {
   onOpen: (roomCode: string) => void;
-  onPeerConnected: () => void;
-  onMessage: (message: NetMessage) => void;
-  onDisconnected: (reason: string) => void;
+  onPeerConnected: (peerId: string) => void;
+  onMessage: (peerId: string, message: NetMessage) => void;
+  onPeerDisconnected: (peerId: string, reason: string) => void;
   onError: (message: string) => void;
-  onConnectionKind?: (kind: ConnectionKind) => void;
+  onConnectionKind?: (peerId: string, kind: ConnectionKind) => void;
 }
 
 export interface INetTransport {
   host(roomCode: string, callbacks: TransportCallbacks): void;
   join(roomCode: string, callbacks: TransportCallbacks): void;
-  send(message: NetMessage): void;
+  sendTo(peerId: string, message: NetMessage, options?: SendOptions): void;
+  broadcast(message: NetMessage, options?: SendOptions): void;
+  disconnectPeer(peerId: string): void;
   destroy(): void;
 }
 
 const PEER_ID_PREFIX = 'svc-arena-';
 const JOIN_TIMEOUT_MS = 20000;
+const MAX_REMOTE_PEERS = 3; // Host + up to 3 Guests = 4 players max
+const MAX_DROPPABLE_BUFFERED_BYTES = 24 * 1024;
 
 export const DEFAULT_RTC_CONFIG: RTCConfiguration = {
+  iceCandidatePoolSize: 4,
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: 'stun:global.stun.twilio.com:3478' },
   ],
 };
@@ -56,22 +65,26 @@ export function roomCodeToPeerId(roomCode: string): string {
 }
 
 /**
- * WebRTC DataChannel transport powered by PeerJS.
- * Uses reliable JSON DataChannels (universally supported across browsers & PeerJS 1.5+),
- * handles immediate-open race conditions, and reconnects signaling without dropping active P2P.
+ * Multi-peer WebRTC DataChannel transport powered by PeerJS.
+ * - Star topology: Host accepts up to 3 simultaneous remote guests (4 players total).
+ * - Uses unreliable, unordered DataChannels (`reliable: false`) to eliminate TCP-style
+ *   head-of-line blocking over internet connections (Vercel).
+ * - Sends plain objects directly over PeerJS JSON serialization (no double JSON.stringify).
+ * - Applies `bufferedAmount` backpressure on droppable snapshots so latency never spirals.
  */
 export class PeerTransport implements INetTransport {
   private peer: Peer | null = null;
-  private conn: DataConnection | null = null;
+  private readonly conns = new Map<string, DataConnection>();
+  private readonly openPeers = new Set<string>();
   private joinTimer: ReturnType<typeof setTimeout> | null = null;
-  private statsTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly statsTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private destroyed = false;
-  private peerConnected = false;
+  private isHostMode = false;
 
   public host(roomCode: string, callbacks: TransportCallbacks): void {
     this.cleanup();
     this.destroyed = false;
-    this.peerConnected = false;
+    this.isHostMode = true;
 
     const peerId = roomCodeToPeerId(roomCode);
     const peer = new Peer(peerId, {
@@ -87,8 +100,13 @@ export class PeerTransport implements INetTransport {
 
     peer.on('connection', (incoming) => {
       if (this.destroyed) return;
-      if (this.conn && this.conn.open) {
-        incoming.close();
+      const remoteId = incoming.peer;
+      if (!this.conns.has(remoteId) && this.conns.size >= MAX_REMOTE_PEERS) {
+        try {
+          incoming.close();
+        } catch {
+          // ignore
+        }
         return;
       }
       this.attachConnection(incoming, callbacks);
@@ -97,8 +115,8 @@ export class PeerTransport implements INetTransport {
     peer.on('error', (err) => {
       if (this.destroyed) return;
       const errType = (err as { type?: string })?.type ?? '';
-      // If signaling server hiccups while P2P DataChannel is already open, don't kill the match
-      if (this.peerConnected && (errType === 'network' || errType === 'disconnected')) {
+      // Keep active P2P matches alive if PeerJS signaling server hiccups
+      if (this.openPeers.size > 0 && (errType === 'network' || errType === 'disconnected')) {
         return;
       }
       callbacks.onError(formatPeerError(err));
@@ -106,12 +124,14 @@ export class PeerTransport implements INetTransport {
 
     peer.on('disconnected', () => {
       if (this.destroyed) return;
-      // Keep active P2P connection alive; attempt quiet signaling reconnect if still waiting in lobby
-      if (!this.peerConnected && this.peer && !this.peer.destroyed) {
+      // Quietly reconnect to signaling server so new players (P2/P3/P4) can still join
+      if (this.peer && !this.peer.destroyed) {
         try {
           this.peer.reconnect();
         } catch {
-          callbacks.onDisconnected('Conexão com o servidor de sinalização perdida.');
+          if (this.openPeers.size === 0) {
+            callbacks.onError('Conexão com o servidor de sinalização perdida.');
+          }
         }
       }
     });
@@ -120,7 +140,7 @@ export class PeerTransport implements INetTransport {
   public join(roomCode: string, callbacks: TransportCallbacks): void {
     this.cleanup();
     this.destroyed = false;
-    this.peerConnected = false;
+    this.isHostMode = false;
 
     const normalized = normalizeRoomCode(roomCode);
     if (!normalized) {
@@ -136,7 +156,7 @@ export class PeerTransport implements INetTransport {
     this.peer = peer;
 
     this.joinTimer = setTimeout(() => {
-      if (this.destroyed || this.peerConnected) return;
+      if (this.destroyed || this.openPeers.size > 0) return;
       callbacks.onError(
         'Tempo esgotado (20s) ao conectar. Confira se o Host está com a sala aberta ou se a rede bloqueia WebRTC.'
       );
@@ -146,8 +166,10 @@ export class PeerTransport implements INetTransport {
     peer.on('open', () => {
       if (this.destroyed) return;
       callbacks.onOpen(normalized);
+      // Unreliable/unordered channel avoids TCP head-of-line blocking on internet links;
+      // control messages use lightweight seq+ACK reliability in NetSession.
       const connection = peer.connect(targetPeerId, {
-        reliable: true,
+        reliable: false,
         serialization: 'json',
       });
       this.attachConnection(connection, callbacks);
@@ -156,40 +178,77 @@ export class PeerTransport implements INetTransport {
     peer.on('error', (err) => {
       if (this.destroyed) return;
       const errType = (err as { type?: string })?.type ?? '';
-      if (this.peerConnected && (errType === 'network' || errType === 'disconnected')) {
+      if (this.openPeers.size > 0 && (errType === 'network' || errType === 'disconnected')) {
         return;
       }
-      this.clearTimers();
+      this.clearJoinTimer();
       callbacks.onError(formatPeerError(err));
     });
   }
 
-  public send(message: NetMessage): void {
-    if (this.destroyed || !this.conn || !this.conn.open) {
-      return;
+  public sendTo(peerId: string, message: NetMessage, options?: SendOptions): void {
+    if (this.destroyed) return;
+    const conn = this.conns.get(peerId);
+    if (!conn || !conn.open) return;
+    this.sendOverConnection(conn, message, options);
+  }
+
+  public broadcast(message: NetMessage, options?: SendOptions): void {
+    if (this.destroyed) return;
+    for (const conn of this.conns.values()) {
+      if (conn.open) {
+        this.sendOverConnection(conn, message, options);
+      }
     }
+  }
+
+  public disconnectPeer(peerId: string): void {
+    const conn = this.conns.get(peerId);
+    if (!conn) return;
+    this.clearStatsTimer(peerId);
+    this.conns.delete(peerId);
+    this.openPeers.delete(peerId);
     try {
-      this.conn.send(serializeNetMessage(message));
+      conn.close();
     } catch {
-      // Ignore transient send errors during disconnect teardown
+      // ignore
     }
   }
 
   public destroy(): void {
     this.destroyed = true;
-    this.peerConnected = false;
     this.cleanup();
   }
 
+  private sendOverConnection(
+    conn: DataConnection,
+    message: NetMessage,
+    options?: SendOptions
+  ): void {
+    if (options?.droppable) {
+      const dc = (conn as unknown as { dataChannel?: RTCDataChannel }).dataChannel;
+      if (dc && dc.bufferedAmount > MAX_DROPPABLE_BUFFERED_BYTES) {
+        return;
+      }
+    }
+    try {
+      // Pass object directly: PeerJS `serialization: 'json'` serializes it once (no double-stringify)
+      conn.send(message);
+    } catch {
+      // Ignore transient send errors during disconnect teardown
+    }
+  }
+
   private attachConnection(conn: DataConnection, callbacks: TransportCallbacks): void {
-    this.conn = conn;
+    const remoteId = conn.peer;
+    this.conns.set(remoteId, conn);
 
     const handleOpen = (): void => {
-      if (this.destroyed || this.peerConnected) return;
-      this.peerConnected = true;
-      this.clearTimers();
-      callbacks.onPeerConnected();
-      this.probeConnectionKind(conn, callbacks);
+      if (this.destroyed || this.openPeers.has(remoteId)) return;
+      this.openPeers.add(remoteId);
+      this.clearJoinTimer();
+      callbacks.onPeerConnected(remoteId);
+      this.probeConnectionKind(remoteId, conn, callbacks);
     };
 
     conn.on('open', handleOpen);
@@ -198,37 +257,57 @@ export class PeerTransport implements INetTransport {
       if (this.destroyed) return;
       const msg = deserializeNetMessage(raw);
       if (msg) {
-        callbacks.onMessage(msg);
+        callbacks.onMessage(remoteId, msg);
       }
     });
 
     conn.on('close', () => {
       if (this.destroyed) return;
-      this.peerConnected = false;
-      this.clearTimers();
-      callbacks.onDisconnected('O outro jogador desconectou da sala.');
+      const wasOpen = this.openPeers.delete(remoteId);
+      this.conns.delete(remoteId);
+      this.clearStatsTimer(remoteId);
+      if (wasOpen || !this.isHostMode) {
+        this.clearJoinTimer();
+        callbacks.onPeerDisconnected(
+          remoteId,
+          this.isHostMode
+            ? 'Um jogador desconectou da sala.'
+            : 'Conexão com o Host encerrada.'
+        );
+      }
     });
 
     conn.on('error', (err) => {
       if (this.destroyed) return;
-      this.peerConnected = false;
-      this.clearTimers();
-      callbacks.onError(formatPeerError(err));
+      const wasOpen = this.openPeers.delete(remoteId);
+      this.conns.delete(remoteId);
+      this.clearStatsTimer(remoteId);
+      if (!this.isHostMode) {
+        this.clearJoinTimer();
+        callbacks.onError(formatPeerError(err));
+      } else if (wasOpen) {
+        callbacks.onPeerDisconnected(remoteId, 'Um jogador perdeu conexão.');
+      }
     });
 
-    // Guard against PeerJS race condition where incoming DataConnection is already open
     if (conn.open) {
       handleOpen();
     }
   }
 
-  private probeConnectionKind(conn: DataConnection, callbacks: TransportCallbacks): void {
+  private probeConnectionKind(
+    peerId: string,
+    conn: DataConnection,
+    callbacks: TransportCallbacks
+  ): void {
     if (!callbacks.onConnectionKind) return;
-    this.statsTimer = setTimeout(() => {
-      if (this.destroyed) return;
+    this.clearStatsTimer(peerId);
+    const timer = setTimeout(() => {
+      this.statsTimers.delete(peerId);
+      if (this.destroyed || !this.openPeers.has(peerId)) return;
       const pc = (conn as unknown as { peerConnection?: RTCPeerConnection }).peerConnection;
       if (!pc || typeof pc.getStats !== 'function') {
-        callbacks.onConnectionKind?.('p2p');
+        callbacks.onConnectionKind?.(peerId, 'p2p');
         return;
       }
 
@@ -247,40 +326,50 @@ export class PeerTransport implements INetTransport {
           });
           const candType = activeLocalId ? candidates.get(activeLocalId) : undefined;
           if (candType === 'host') {
-            callbacks.onConnectionKind?.('lan');
+            callbacks.onConnectionKind?.(peerId, 'lan');
           } else if (candType === 'relay') {
-            callbacks.onConnectionKind?.('relay');
+            callbacks.onConnectionKind?.(peerId, 'relay');
           } else {
-            callbacks.onConnectionKind?.('p2p');
+            callbacks.onConnectionKind?.(peerId, 'p2p');
           }
         })
         .catch(() => {
-          callbacks.onConnectionKind?.('p2p');
+          callbacks.onConnectionKind?.(peerId, 'p2p');
         });
     }, 800);
+    this.statsTimers.set(peerId, timer);
   }
 
-  private clearTimers(): void {
+  private clearJoinTimer(): void {
     if (this.joinTimer !== null) {
       clearTimeout(this.joinTimer);
       this.joinTimer = null;
     }
-    if (this.statsTimer !== null) {
-      clearTimeout(this.statsTimer);
-      this.statsTimer = null;
+  }
+
+  private clearStatsTimer(peerId: string): void {
+    const t = this.statsTimers.get(peerId);
+    if (t !== undefined) {
+      clearTimeout(t);
+      this.statsTimers.delete(peerId);
     }
   }
 
   private cleanup(): void {
-    this.clearTimers();
-    if (this.conn) {
+    this.clearJoinTimer();
+    for (const timer of this.statsTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.statsTimers.clear();
+    for (const conn of this.conns.values()) {
       try {
-        this.conn.close();
+        conn.close();
       } catch {
         // ignore
       }
-      this.conn = null;
     }
+    this.conns.clear();
+    this.openPeers.clear();
     if (this.peer) {
       try {
         this.peer.destroy();
