@@ -5,6 +5,7 @@ import {
   createEmptyInputFrame,
   decodeInputMask,
   encodeInputMask,
+  INPUT_BIT_QUICK,
   INPUT_BIT_RIGHT,
   INPUT_BIT_SPECIAL,
   INPUT_BIT_UP,
@@ -18,16 +19,18 @@ import {
 } from '../net/PeerTransport';
 import {
   applyWorldSnapshot,
+  buildFighterConfigsFromLobby,
   captureWorldSnapshot,
   deserializeNetMessage,
   serializeNetMessage,
   type NetMessage,
   type NetWorldSnapshot,
+  type OnlinePlayerSlot,
 } from '../net/SnapshotSerializer';
 
-class MockTransportPair {
+class MockMultiPeerHub {
   public hostCallbacks: TransportCallbacks | null = null;
-  public guestCallbacks: TransportCallbacks | null = null;
+  public readonly guestCallbacks = new Map<string, TransportCallbacks>();
 
   public readonly hostTransport: INetTransport = {
     host: (roomCode, callbacks) => {
@@ -35,40 +38,61 @@ class MockTransportPair {
       callbacks.onOpen(roomCode);
     },
     join: () => {},
-    send: (msg) => {
+    sendTo: (peerId, msg) => {
       const roundTripped = deserializeNetMessage(serializeNetMessage(msg));
-      if (roundTripped) this.guestCallbacks?.onMessage(roundTripped);
+      if (roundTripped) this.guestCallbacks.get(peerId)?.onMessage('host', roundTripped);
+    },
+    broadcast: (msg) => {
+      const roundTripped = deserializeNetMessage(serializeNetMessage(msg));
+      if (!roundTripped) return;
+      for (const cb of this.guestCallbacks.values()) {
+        cb.onMessage('host', roundTripped);
+      }
+    },
+    disconnectPeer: (peerId) => {
+      const cb = this.guestCallbacks.get(peerId);
+      this.guestCallbacks.delete(peerId);
+      cb?.onPeerDisconnected('host', 'Desconectado pelo Host.');
     },
     destroy: () => {
       this.hostCallbacks = null;
+      this.guestCallbacks.clear();
     },
   };
 
-  public readonly guestTransport: INetTransport = {
-    host: () => {},
-    join: (roomCode, callbacks) => {
-      this.guestCallbacks = callbacks;
-      callbacks.onOpen(roomCode);
-      this.hostCallbacks?.onPeerConnected();
-      callbacks.onPeerConnected();
-      this.hostCallbacks?.onConnectionKind?.('lan');
-      callbacks.onConnectionKind?.('lan');
-    },
-    send: (msg) => {
-      const roundTripped = deserializeNetMessage(serializeNetMessage(msg));
-      if (roundTripped) this.hostCallbacks?.onMessage(roundTripped);
-    },
-    destroy: () => {
-      this.guestCallbacks = null;
-    },
-  };
+  public createGuestTransport(peerId: string): INetTransport {
+    return {
+      host: () => {},
+      join: (roomCode, callbacks) => {
+        this.guestCallbacks.set(peerId, callbacks);
+        callbacks.onOpen(roomCode);
+        callbacks.onPeerConnected('host');
+        this.hostCallbacks?.onPeerConnected(peerId);
+        this.hostCallbacks?.onConnectionKind?.(peerId, 'lan');
+        callbacks.onConnectionKind?.('host', 'lan');
+      },
+      sendTo: (_target, msg) => {
+        const roundTripped = deserializeNetMessage(serializeNetMessage(msg));
+        if (roundTripped) this.hostCallbacks?.onMessage(peerId, roundTripped);
+      },
+      broadcast: (msg) => {
+        const roundTripped = deserializeNetMessage(serializeNetMessage(msg));
+        if (roundTripped) this.hostCallbacks?.onMessage(peerId, roundTripped);
+      },
+      disconnectPeer: () => {},
+      destroy: () => {
+        this.guestCallbacks.delete(peerId);
+      },
+    };
+  }
 
-  public simulateGuestDrop(): void {
-    this.hostCallbacks?.onDisconnected('O outro jogador desconectou da sala.');
+  public simulateGuestDrop(peerId: string): void {
+    this.guestCallbacks.delete(peerId);
+    this.hostCallbacks?.onPeerDisconnected(peerId, 'Um jogador desconectou da sala.');
   }
 }
 
-describe('Stage 2 — Multiplayer P2P / LAN Serialization, Bitmasks & NetSession', () => {
+describe('Stage 2 — Multiplayer P2P / LAN Serialization, 4P Rooms & Low-Lag Inputs', () => {
   it('serializes and deserializes compact World snapshots with projectiles cleanly', () => {
     const hostWorld = new World({
       arenaId: 'forja_vulcanica',
@@ -77,7 +101,6 @@ describe('Stage 2 — Multiplayer P2P / LAN Serialization, Bitmasks & NetSession
       stocks: 3,
     });
 
-    // Fire Elfo triple shot so projectiles are included in the snapshot
     const p1Fire = { ...createEmptyInputFrame(), specialPressed: true };
     stepWorldTick(hostWorld, [p1Fire, createEmptyInputFrame()]);
     for (let i = 0; i < 12; i++) {
@@ -120,7 +143,6 @@ describe('Stage 2 — Multiplayer P2P / LAN Serialization, Bitmasks & NetSession
     expect(frame.specialPressed).toBe(true);
     expect(encodeInputMask(frame)).toBe(mask);
 
-    // Holding the same mask on next tick clears edge triggers
     const heldFrame = decodeInputMask(mask, mask);
     expect(heldFrame.right).toBe(true);
     expect(heldFrame.jumpPressed).toBe(false);
@@ -134,54 +156,40 @@ describe('Stage 2 — Multiplayer P2P / LAN Serialization, Bitmasks & NetSession
     expect(roomCodeToPeerId('SVC-4821')).toBe('svc-arena-4821');
   });
 
-  it('orchestrates Host-Authoritative lobby sync, match start, input/snapshot flow, RTT, and disconnect', () => {
-    const pair = new MockTransportPair();
+  it('orchestrates 1v1 lobby sync, match start, edge-latched input, snapshot flow, and disconnect', () => {
+    const hub = new MockMultiPeerHub();
     let fakeClock = 1000;
     let hostStarted = false;
     let guestStarted = false;
     let lastGuestSnap: NetWorldSnapshot | null = null;
 
     const host = new NetSession(
-      {
-        onMatchStart: () => {
-          hostStarted = true;
-        },
-      },
-      pair.hostTransport,
-      () => {
-        fakeClock += 4;
-        return fakeClock;
-      }
+      { onMatchStart: () => { hostStarted = true; } },
+      hub.hostTransport,
+      () => { fakeClock += 4; return fakeClock; }
     );
 
     const guest = new NetSession(
       {
-        onMatchStart: () => {
-          guestStarted = true;
-        },
-        onWorldSnapshot: (snap) => {
-          lastGuestSnap = snap;
-        },
+        onMatchStart: () => { guestStarted = true; },
+        onWorldSnapshot: (snap) => { lastGuestSnap = snap; },
       },
-      pair.guestTransport,
-      () => {
-        fakeClock += 4;
-        return fakeClock;
-      }
+      hub.createGuestTransport('guest-1'),
+      () => { fakeClock += 4; return fakeClock; }
     );
 
-    const code = host.createRoom('SVC-4821');
+    const code = host.createRoom('SVC-4821', '1v1');
     expect(code).toBe('SVC-4821');
     expect(host.getState().status).toBe('hosting');
 
     expect(guest.joinRoom('4821')).toBe(true);
     expect(host.getState().status).toBe('lobby');
     expect(guest.getState().status).toBe('lobby');
+    expect(guest.getState().localSlot).toBe(2);
     expect(host.getState().connectionKind).toBe('lan');
     expect(host.getState().pingMs).not.toBeNull();
 
-    // Lobby configuration sync
-    guest.setGuestChoice({ p2CharacterId: 'mago', guestReady: true });
+    guest.setGuestChoice({ characterId: 'mago', ready: true });
     host.setHostLobbyConfig({
       arenaId: 'santuario_das_ruinas',
       p1CharacterId: 'samurai',
@@ -190,33 +198,113 @@ describe('Stage 2 — Multiplayer P2P / LAN Serialization, Bitmasks & NetSession
     });
 
     expect(guest.getState().lobby.arenaId).toBe('santuario_das_ruinas');
-    expect(guest.getState().lobby.p1CharacterId).toBe('samurai');
+    expect(guest.getState().lobby.slots[0]!.characterId).toBe('samurai');
     expect(guest.getState().lobby.stocks).toBe(4);
-    expect(host.getState().lobby.p2CharacterId).toBe('mago');
-    expect(host.getState().lobby.guestReady).toBe(true);
+    expect(host.getState().lobby.slots[1]!.characterId).toBe('mago');
+    expect(host.getState().lobby.slots[1]!.ready).toBe(true);
 
-    // Start match
     expect(host.startMatch()).toBe(true);
     expect(hostStarted).toBe(true);
     expect(guestStarted).toBe(true);
-    expect(host.getState().status).toBe('playing');
-    expect(guest.getState().status).toBe('playing');
 
-    // Guest input bitmask -> Host
-    guest.sendGuestInput(1, INPUT_BIT_RIGHT | INPUT_BIT_SPECIAL);
-    expect(host.getLatestRemoteInputMask()).toBe(INPUT_BIT_RIGHT | INPUT_BIT_SPECIAL);
+    // Two rapid guest packets arriving before Host consumes tick must OR-latch both edge presses!
+    guest.sendGuestInput(1, INPUT_BIT_RIGHT | INPUT_BIT_QUICK, INPUT_BIT_QUICK);
+    guest.sendGuestInput(2, INPUT_BIT_RIGHT | INPUT_BIT_SPECIAL, INPUT_BIT_SPECIAL);
+    const consumed = host.consumeRemoteInput(2);
+    expect(consumed.mask).toBe(INPUT_BIT_RIGHT | INPUT_BIT_SPECIAL);
+    expect((consumed.edgeMask & INPUT_BIT_QUICK) !== 0).toBe(true);
+    expect((consumed.edgeMask & INPUT_BIT_SPECIAL) !== 0).toBe(true);
 
-    // Host snapshot -> Guest
     const world = new World({ arenaId: 'santuario_das_ruinas' });
     host.sendHostSnapshot(captureWorldSnapshot(world, []));
     expect(lastGuestSnap).not.toBeNull();
 
-    // Clean disconnect handling
-    pair.simulateGuestDrop();
+    hub.simulateGuestDrop('guest-1');
     expect(host.getState().status).toBe('disconnected');
     expect(host.getState().lobby.matchStarted).toBe(false);
 
     host.destroy();
     guest.destroy();
+  });
+
+  it('supports 4-player 2v2 rooms (Host + 3 Guests), 4P snapshots, and graceful mid-match drop to CPU', () => {
+    const hub = new MockMultiPeerHub();
+    const droppedSlots: OnlinePlayerSlot[] = [];
+    const guestSnaps: Record<string, NetWorldSnapshot | null> = { g2: null, g3: null, g4: null };
+
+    const host = new NetSession(
+      {
+        onPeerLeftDuringMatch: (slot) => droppedSlots.push(slot),
+      },
+      hub.hostTransport
+    );
+
+    const g1 = new NetSession(
+      { onWorldSnapshot: (s) => { guestSnaps.g2 = s; } },
+      hub.createGuestTransport('peer-a')
+    );
+    const g2 = new NetSession(
+      { onWorldSnapshot: (s) => { guestSnaps.g3 = s; } },
+      hub.createGuestTransport('peer-b')
+    );
+    const g3 = new NetSession(
+      { onWorldSnapshot: (s) => { guestSnaps.g4 = s; } },
+      hub.createGuestTransport('peer-c')
+    );
+
+    host.createRoom('SVC-9004', '2v2');
+    expect(host.getState().lobby.slots).toHaveLength(4);
+
+    // 3 guests join the 2v2 room (total 4 human players!)
+    expect(g1.joinRoom('9004')).toBe(true);
+    expect(g2.joinRoom('9004')).toBe(true);
+    expect(g3.joinRoom('9004')).toBe(true);
+
+    // First guest takes Red (slot 3) to balance vs Host (slot 1 Blue); next take slot 2 & 4
+    expect(g1.getState().localSlot).toBe(3);
+    expect(g2.getState().localSlot).toBe(2);
+    expect(g3.getState().localSlot).toBe(4);
+    expect(host.getState().connectedPeers).toBe(3);
+
+    // Everyone marks ready and picks fighters
+    host.setHostLobbyConfig({ p1CharacterId: 'guerreiro', hostReady: true });
+    g1.setGuestChoice({ characterId: 'samurai', ready: true });
+    g2.setGuestChoice({ characterId: 'mago', ready: true });
+    g3.setGuestChoice({ characterId: 'elfo', ready: true });
+
+    expect(host.canStartMatch()).toBe(true);
+    expect(host.startMatch()).toBe(true);
+    expect(g1.getState().status).toBe('playing');
+    expect(g2.getState().status).toBe('playing');
+    expect(g3.getState().status).toBe('playing');
+
+    // Build 4-player World from lobby and stream snapshot to all 3 guests
+    const fighters = buildFighterConfigsFromLobby(host.getState().lobby);
+    expect(fighters).toHaveLength(4);
+    expect(fighters.every((f) => f.controlType === 'human')).toBe(true);
+
+    const hostWorld = new World({ fighters, arenaId: 'bastilha_flutuante', stocks: 3 });
+    hostWorld.players[3]!.combat.damage = 77;
+    host.sendHostSnapshot(captureWorldSnapshot(hostWorld, []));
+
+    expect(guestSnaps.g2?.players).toHaveLength(4);
+    expect(guestSnaps.g3?.players).toHaveLength(4);
+    expect(guestSnaps.g4?.players[3]?.d).toBe(77);
+
+    // Apply 4P snapshot to a guest World cleanly
+    const guestWorld = new World({ fighters, arenaId: 'bastilha_flutuante', stocks: 3 });
+    applyWorldSnapshot(guestWorld, guestSnaps.g4!);
+    expect(guestWorld.players[3]!.combat.damage).toBe(77);
+
+    // If 1 guest disconnects mid-match, Host keeps match alive and hands that slot to CPU!
+    hub.simulateGuestDrop('peer-c');
+    expect(host.getState().status).toBe('playing');
+    expect(droppedSlots).toEqual([4]);
+    expect(host.getState().lobby.slots[3]!.controlType).toBe('cpu');
+
+    host.destroy();
+    g1.destroy();
+    g2.destroy();
+    g3.destroy();
   });
 });
