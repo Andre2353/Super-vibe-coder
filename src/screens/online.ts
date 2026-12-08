@@ -3,7 +3,12 @@ import { ROSTER_LIST } from '../data/roster';
 import { OnlineGameEngine } from '../engine/core/OnlineGameEngine';
 import { NetSession, type NetSessionStateSnapshot } from '../engine/net/NetSession';
 import { normalizeRoomCode, type ConnectionKind } from '../engine/net/PeerTransport';
-import type { ArenaId } from '../engine/types';
+import type {
+  NetLobbySlot,
+  OnlineMatchMode,
+  OnlinePlayerSlot,
+} from '../engine/net/SnapshotSerializer';
+import type { ArenaId, CpuDifficulty, TeamId } from '../engine/types';
 import { GameHUD } from '../ui/GameHUD';
 
 function formatConnectionLabel(kind: ConnectionKind): string {
@@ -13,6 +18,16 @@ function formatConnectionLabel(kind: ConnectionKind): string {
   return 'Negociando ICE...';
 }
 
+function buildLobbyRenderKey(state: NetSessionStateSnapshot): string {
+  return JSON.stringify({
+    role: state.role,
+    status: state.status,
+    localSlot: state.localSlot,
+    statusMessage: state.statusMessage,
+    lobby: state.lobby,
+  });
+}
+
 export function mountOnlineScreen(
   container: HTMLElement,
   navigate: (path: string) => void
@@ -20,16 +35,16 @@ export function mountOnlineScreen(
   const cleanups: Array<() => void> = [];
   let engine: OnlineGameEngine | null = null;
   let hud: GameHUD | null = null;
+  let lastLobbyRenderKey = '';
 
   const root = document.createElement('main');
   root.className = 'online-screen';
 
-  // Top bar
   const header = document.createElement('header');
   header.className = 'online-header';
   header.innerHTML = `
     <div class="online-header__brand">
-      <span class="game-toolbar__eyebrow">WebRTC P2P • Mesma Rede LAN &amp; Internet</span>
+      <span class="game-toolbar__eyebrow">WebRTC P2P • 1v1 &amp; 2v2 (Até 4 Jogadores)</span>
       <strong class="game-toolbar__title">Multiplayer Online</strong>
     </div>
     <div class="online-header__meta">
@@ -39,7 +54,6 @@ export function mountOnlineScreen(
     </div>
   `;
 
-  // Body container (switches cleanly between Lobby view and Match Stage view)
   const lobbyView = document.createElement('section');
   lobbyView.className = 'online-lobby';
 
@@ -69,23 +83,32 @@ export function mountOnlineScreen(
       syncHeaderPills(state);
       if (state.status !== 'playing') {
         if (engine) teardownMatch();
-        renderLobbyState(state);
+        const key = buildLobbyRenderKey(state);
+        if (key !== lastLobbyRenderKey) {
+          lastLobbyRenderKey = key;
+          renderLobbyState(state);
+        }
       }
     },
     onWorldSnapshot: (snap) => {
       engine?.applyRemoteSnapshot(snap);
     },
     onMatchStart: (lobby) => {
-      const role = session.getState().role;
-      if (role === 'none') return;
-      mountMatchStage(role, lobby);
+      const st = session.getState();
+      if (st.role === 'none') return;
+      mountMatchStage(st.role, st.localSlot ?? 1, lobby);
     },
     onRematch: () => {
       engine?.resetMatch(session.getState().lobby);
     },
     onReturnLobby: () => {
       teardownMatch();
-      renderLobbyState(session.getState());
+      const st = session.getState();
+      lastLobbyRenderKey = buildLobbyRenderKey(st);
+      renderLobbyState(st);
+    },
+    onPeerLeftDuringMatch: (slot) => {
+      engine?.promoteSlotToCpu(slot);
     },
   });
 
@@ -106,15 +129,26 @@ export function mountOnlineScreen(
     pingPill.textContent = state.pingMs !== null ? `Ping: ${state.pingMs} ms` : 'Ping: -- ms';
   };
 
-  const mountMatchStage = (role: 'host' | 'guest', lobby: NetSessionStateSnapshot['lobby']): void => {
+  const mountMatchStage = (
+    role: 'host' | 'guest',
+    localSlot: OnlinePlayerSlot,
+    lobby: NetSessionStateSnapshot['lobby']
+  ): void => {
     teardownMatch();
     lobbyView.hidden = true;
     stageView.hidden = false;
 
+    const mySlotInfo = lobby.slots.find((s) => s.slot === localSlot);
+    const teamLabel = mySlotInfo?.team === 'red' ? 'Time Vermelho' : 'Time Azul';
+    const roleLabel =
+      role === 'host'
+        ? `P1 Host • ${teamLabel}`
+        : `P${localSlot} • ${teamLabel}`;
+
     const bar = document.createElement('div');
     bar.className = 'online-match__bar';
     bar.innerHTML = `
-      <span>Sala <strong>${lobby.roomCode}</strong> • Você é <strong>${role === 'host' ? 'P1 (Host)' : 'P2 (Guest)'}</strong> • Controles: <kbd>WASD</kbd>/<kbd>Setas</kbd> Mover • <kbd>F</kbd>/<kbd>J</kbd> Rápido • <kbd>G</kbd>/<kbd>K</kbd> Forte • <kbd>H</kbd>/<kbd>L</kbd> Especial • <kbd>Shift</kbd>/<kbd>Enter</kbd> Esquiva</span>
+      <span>Sala <strong>${lobby.roomCode}</strong> (${lobby.mode.toUpperCase()}) • Você é <strong>${roleLabel}</strong> • Controles: <kbd>WASD</kbd>/<kbd>Setas</kbd> Mover • <kbd>F</kbd>/<kbd>J</kbd> Rápido • <kbd>G</kbd>/<kbd>K</kbd> Forte • <kbd>H</kbd>/<kbd>L</kbd> Especial • <kbd>Shift</kbd>/<kbd>Enter</kbd> Esquiva</span>
       <div class="online-match__bar-actions">
         <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-act="debug">F3 Debug</button>
         <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-act="mute">Som: Ativo</button>
@@ -174,6 +208,79 @@ export function mountOnlineScreen(
     new URLSearchParams(window.location.search).get('room') ?? ''
   );
 
+  const renderSlotCard = (
+    slot: NetLobbySlot,
+    state: NetSessionStateSnapshot,
+    fighterOpts: (selected: string) => string
+  ): string => {
+    const isHost = state.role === 'host';
+    const isMine = state.localSlot === slot.slot;
+    const is2v2 = state.lobby.mode === '2v2';
+    const canPickChar = isMine || (isHost && !slot.connected);
+    const canPickTeam = is2v2 && (isMine || isHost);
+
+    const statusBadge = slot.connected
+      ? slot.slot === 1
+        ? 'Host'
+        : 'Online'
+      : slot.controlType === 'cpu'
+        ? `CPU (${slot.cpuDifficulty})`
+        : 'Aguardando...';
+
+    const slotModeValue = slot.controlType === 'cpu' ? `cpu_${slot.cpuDifficulty}` : 'human';
+
+    return `
+      <div class="online-panel online-slot-card online-slot-card--${slot.team}" data-slot="${slot.slot}">
+        <div class="online-slot-card__head">
+          <h3>P${slot.slot} (${statusBadge}) ${isMine ? '— Você' : ''}</h3>
+          <span class="online-team-pill online-team-pill--${slot.team}">
+            ${slot.team === 'blue' ? 'Time Azul' : 'Time Vermelho'}
+          </span>
+        </div>
+
+        <select class="online-select" data-ref="slot-fighter" data-slot="${slot.slot}" ${canPickChar ? '' : 'disabled'}>
+          ${fighterOpts(slot.characterId)}
+        </select>
+
+        ${
+          is2v2
+            ? `
+          <div class="online-slot-card__controls">
+            <select class="online-select" data-ref="slot-team" data-slot="${slot.slot}" ${canPickTeam ? '' : 'disabled'}>
+              <option value="blue" ${slot.team === 'blue' ? 'selected' : ''}>Time Azul</option>
+              <option value="red" ${slot.team === 'red' ? 'selected' : ''}>Time Vermelho</option>
+            </select>
+            ${
+              isHost && !slot.connected && slot.slot > 1
+                ? `
+              <select class="online-select" data-ref="slot-ctrl" data-slot="${slot.slot}">
+                <option value="human" ${slotModeValue === 'human' ? 'selected' : ''}>Aguardando Amigo</option>
+                <option value="cpu_easy" ${slotModeValue === 'cpu_easy' ? 'selected' : ''}>CPU Fácil</option>
+                <option value="cpu_medium" ${slotModeValue === 'cpu_medium' ? 'selected' : ''}>CPU Médio</option>
+                <option value="cpu_hard" ${slotModeValue === 'cpu_hard' ? 'selected' : ''}>CPU Difícil</option>
+              </select>`
+                : ''
+            }
+          </div>`
+            : ''
+        }
+
+        <div class="online-ready-row">
+          ${
+            slot.connected
+              ? `<span class="online-ready-tag" data-ready="${slot.ready}">${slot.ready ? 'PRONTO' : 'Escolhendo...'}</span>`
+              : `<span class="online-ready-tag" data-ready="${slot.controlType === 'cpu'}">${slot.controlType === 'cpu' ? 'CPU PRONTA' : 'VAGA ABERTA'}</span>`
+          }
+          ${
+            isMine
+              ? `<button type="button" class="arcade-btn arcade-btn--compact" data-act="toggle-my-ready">${slot.ready ? 'Cancelar Pronto' : 'Marcar Pronto'}</button>`
+              : ''
+          }
+        </div>
+      </div>
+    `;
+  };
+
   const renderLobbyState = (state: NetSessionStateSnapshot): void => {
     const fighterOpts = (selected: string) =>
       ROSTER_LIST.map(
@@ -191,18 +298,21 @@ export function mountOnlineScreen(
     if (state.status === 'idle' || state.status === 'error' || state.status === 'disconnected') {
       lobbyView.innerHTML = `
         <div class="online-card online-card--entry">
-          <h2>Duelo P2P — Mesma Rede (LAN) ou Internet</h2>
+          <h2>Arena P2P — 1v1 ou 2v2 (Até 4 Jogadores)</h2>
           <p class="online-status" data-kind="${state.status}">${state.statusMessage}</p>
 
           <div class="online-entry-grid">
             <div class="online-panel">
               <h3>Criar Sala (Host — P1)</h3>
-              <p>Gera um código <code>SVC-XXXX</code> e link direto para seu amigo abrir no navegador.</p>
-              <button type="button" class="arcade-btn" data-act="create-room">Criar Nova Sala</button>
+              <p>Gera um código <code>SVC-XXXX</code> e link direto para até 3 amigos entrarem pelo navegador.</p>
+              <div class="online-create-actions">
+                <button type="button" class="arcade-btn" data-act="create-room-1v1">Criar Sala 1v1 (2P)</button>
+                <button type="button" class="arcade-btn arcade-btn--ghost" data-act="create-room-2v2">Criar Sala 2v2 (4P)</button>
+              </div>
             </div>
 
             <div class="online-panel">
-              <h3>Entrar em Sala (Guest — P2)</h3>
+              <h3>Entrar em Sala (P2 / P3 / P4)</h3>
               <p>Digite o código da sala ou abra o link enviado pelo Host.</p>
               <div class="online-join-row">
                 <input type="text" class="online-input" data-ref="room-input" placeholder="SVC-4821" value="${urlRoomParam ?? state.roomCode ?? ''}" maxlength="8" />
@@ -212,13 +322,16 @@ export function mountOnlineScreen(
           </div>
 
           <p class="online-hint">
-            Dica LAN: duas máquinas na mesma rede Wi-Fi/cabo negociam rota direta via ICE <em>host candidate</em> com latência mínima. Em redes corporativas/escolares, firewalls podem bloquear UDP P2P.
+            Canal WebRTC de baixa latência (sem bloqueio TCP) com interpolação suave a 60 FPS. Em 2v2, vagas não preenchidas podem ser completadas por CPU.
           </p>
         </div>
       `;
 
-      lobbyView.querySelector<HTMLButtonElement>('[data-act="create-room"]')?.addEventListener('click', () => {
-        session.createRoom();
+      lobbyView.querySelector<HTMLButtonElement>('[data-act="create-room-1v1"]')?.addEventListener('click', () => {
+        session.createRoom(undefined, '1v1');
+      });
+      lobbyView.querySelector<HTMLButtonElement>('[data-act="create-room-2v2"]')?.addEventListener('click', () => {
+        session.createRoom(undefined, '2v2');
       });
 
       const roomInput = lobbyView.querySelector<HTMLInputElement>('[data-ref="room-input"]');
@@ -228,74 +341,68 @@ export function mountOnlineScreen(
       return;
     }
 
-    if (state.status === 'hosting' || state.status === 'joining') {
+    if (state.status === 'joining') {
       lobbyView.innerHTML = `
         <div class="online-card online-card--waiting">
-          <h2>${state.role === 'host' ? `Sala ${state.roomCode}` : `Conectando à ${state.roomCode}`}</h2>
+          <h2>Conectando à ${state.roomCode}</h2>
           <p class="online-status">${state.statusMessage}</p>
-          ${
-            state.role === 'host' && state.roomCode
-              ? `
-            <div class="online-share-box">
-              <div class="online-code-badge">${state.roomCode}</div>
-              <div class="online-share-actions">
-                <button type="button" class="arcade-btn arcade-btn--compact" data-act="copy-code">Copiar Código</button>
-                <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-act="copy-link">Copiar Link Direto</button>
-              </div>
-              <code class="online-share-url">${shareUrl}</code>
-            </div>`
-              : ''
-          }
           <button type="button" class="arcade-btn arcade-btn--ghost" data-act="cancel">Cancelar</button>
         </div>
       `;
-
-      lobbyView.querySelector<HTMLButtonElement>('[data-act="copy-code"]')?.addEventListener('click', (e) => {
-        void navigator.clipboard?.writeText(state.roomCode);
-        (e.currentTarget as HTMLButtonElement).textContent = 'Código Copiado!';
-      });
-      lobbyView.querySelector<HTMLButtonElement>('[data-act="copy-link"]')?.addEventListener('click', (e) => {
-        void navigator.clipboard?.writeText(shareUrl);
-        (e.currentTarget as HTMLButtonElement).textContent = 'Link Copiado!';
-      });
       lobbyView.querySelector<HTMLButtonElement>('[data-act="cancel"]')?.addEventListener('click', () => {
         session.leaveRoom();
       });
       return;
     }
 
-    // Connected Lobby (both Host & Guest)
+    // Hosting or Connected Lobby (Host can configure 1v1/2v2 & share link even while waiting for P2..P4)
     const isHost = state.role === 'host';
-    const bothReady = state.lobby.hostReady && state.lobby.guestReady;
+    const openSlotsCount = state.lobby.slots.filter((s) => !s.connected).length;
+    const connectedHumansCount = state.lobby.slots.filter((s) => s.connected).length;
+    const canStart = session.canStartMatch();
+    const balancedTeams =
+      state.lobby.slots.some((s) => s.team === 'blue') &&
+      state.lobby.slots.some((s) => s.team === 'red');
 
     lobbyView.innerHTML = `
       <div class="online-card online-card--lobby">
         <div class="online-lobby__top">
           <div>
-            <h2>Lobby • Sala ${state.roomCode}</h2>
+            <h2>Lobby • Sala ${state.roomCode} (${state.lobby.mode.toUpperCase()})</h2>
             <p class="online-status">${state.statusMessage}</p>
           </div>
-          <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-act="leave">Sair da Sala</button>
+          <div class="online-lobby__top-actions">
+            ${
+              isHost
+                ? `
+              <div class="online-mode-switch" role="group" aria-label="Modo da sala">
+                <button type="button" class="arcade-btn arcade-btn--compact ${state.lobby.mode === '1v1' ? '' : 'arcade-btn--ghost'}" data-act="mode-1v1">1v1 (2P)</button>
+                <button type="button" class="arcade-btn arcade-btn--compact ${state.lobby.mode === '2v2' ? '' : 'arcade-btn--ghost'}" data-act="mode-2v2">2v2 (4P)</button>
+              </div>`
+                : ''
+            }
+            <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-act="leave">Sair da Sala</button>
+          </div>
         </div>
 
-        <div class="online-lobby__grid">
-          <div class="online-panel">
-            <h3>P1 (Host) ${isHost ? '— Você' : ''}</h3>
-            <select class="online-select" data-ref="p1-fighter" ${isHost ? '' : 'disabled'}>${fighterOpts(state.lobby.p1CharacterId)}</select>
-            <div class="online-ready-row">
-              <span class="online-ready-tag" data-ready="${state.lobby.hostReady}">${state.lobby.hostReady ? 'PRONTO' : 'Escolhendo...'}</span>
-              ${isHost ? `<button type="button" class="arcade-btn arcade-btn--compact" data-act="toggle-host-ready">${state.lobby.hostReady ? 'Cancelar Pronto' : 'Marcar Pronto'}</button>` : ''}
+        ${
+          isHost && openSlotsCount > 0 && state.roomCode
+            ? `
+          <div class="online-share-strip">
+            <div class="online-share-strip__code">
+              <span class="online-code-badge online-code-badge--compact">${state.roomCode}</span>
+              <span class="online-hint">Jogadores: ${connectedHumansCount}/${state.lobby.slots.length} • Envie o código ou link para convidar amigos</span>
             </div>
-          </div>
+            <div class="online-share-actions">
+              <button type="button" class="arcade-btn arcade-btn--compact" data-act="copy-code">Copiar Código</button>
+              <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-act="copy-link">Copiar Link</button>
+            </div>
+          </div>`
+            : ''
+        }
 
-          <div class="online-panel">
-            <h3>P2 (Guest) ${!isHost ? '— Você' : ''}</h3>
-            <select class="online-select" data-ref="p2-fighter" ${!isHost ? '' : 'disabled'}>${fighterOpts(state.lobby.p2CharacterId)}</select>
-            <div class="online-ready-row">
-              <span class="online-ready-tag" data-ready="${state.lobby.guestReady}">${state.lobby.guestReady ? 'PRONTO' : 'Escolhendo...'}</span>
-              ${!isHost ? `<button type="button" class="arcade-btn arcade-btn--compact" data-act="toggle-guest-ready">${state.lobby.guestReady ? 'Cancelar Pronto' : 'Marcar Pronto'}</button>` : ''}
-            </div>
-          </div>
+        <div class="online-lobby__grid ${state.lobby.mode === '2v2' ? 'online-lobby__grid--4p' : ''}">
+          ${state.lobby.slots.map((slot) => renderSlotCard(slot, state, fighterOpts)).join('')}
         </div>
 
         <div class="online-panel online-panel--arena">
@@ -310,9 +417,20 @@ export function mountOnlineScreen(
             </select>
           </label>
           ${
+            state.lobby.mode === '2v2'
+              ? `
+            <label class="online-field">
+              <span>Fogo Amigo</span>
+              <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-act="toggle-ff" ${isHost ? '' : 'disabled'}>
+                ${state.lobby.friendlyFire ? 'ON' : 'OFF'}
+              </button>
+            </label>`
+              : ''
+          }
+          ${
             isHost
-              ? `<button type="button" class="arcade-btn" data-act="start-match" ${bothReady ? '' : 'disabled'}>Iniciar Duelo</button>`
-              : `<span class="online-wait-host">${bothReady ? 'Aguardando Host iniciar...' : 'Ambos precisam marcar Pronto'}</span>`
+              ? `<button type="button" class="arcade-btn" data-act="start-match" ${canStart && balancedTeams ? '' : 'disabled'}>Iniciar Partida</button>`
+              : `<span class="online-wait-host">${canStart && balancedTeams ? 'Aguardando Host iniciar...' : 'Todos os jogadores conectados precisam marcar Pronto'}</span>`
           }
         </div>
       </div>
@@ -321,23 +439,75 @@ export function mountOnlineScreen(
     lobbyView.querySelector<HTMLButtonElement>('[data-act="leave"]')?.addEventListener('click', () => {
       session.leaveRoom();
     });
-    lobbyView.querySelector<HTMLSelectElement>('[data-ref="p1-fighter"]')?.addEventListener('change', (e) => {
-      session.setHostLobbyConfig({ p1CharacterId: (e.currentTarget as HTMLSelectElement).value });
+    lobbyView.querySelector<HTMLButtonElement>('[data-act="copy-code"]')?.addEventListener('click', (e) => {
+      void navigator.clipboard?.writeText(state.roomCode);
+      (e.currentTarget as HTMLButtonElement).textContent = 'Código Copiado!';
     });
-    lobbyView.querySelector<HTMLSelectElement>('[data-ref="p2-fighter"]')?.addEventListener('change', (e) => {
-      session.setGuestChoice({ p2CharacterId: (e.currentTarget as HTMLSelectElement).value });
+    lobbyView.querySelector<HTMLButtonElement>('[data-act="copy-link"]')?.addEventListener('click', (e) => {
+      void navigator.clipboard?.writeText(shareUrl);
+      (e.currentTarget as HTMLButtonElement).textContent = 'Link Copiado!';
     });
+    lobbyView.querySelector<HTMLButtonElement>('[data-act="mode-1v1"]')?.addEventListener('click', () => {
+      session.setHostLobbyConfig({ mode: '1v1' as OnlineMatchMode });
+    });
+    lobbyView.querySelector<HTMLButtonElement>('[data-act="mode-2v2"]')?.addEventListener('click', () => {
+      session.setHostLobbyConfig({ mode: '2v2' as OnlineMatchMode });
+    });
+    lobbyView.querySelector<HTMLButtonElement>('[data-act="toggle-ff"]')?.addEventListener('click', () => {
+      session.setHostLobbyConfig({ friendlyFire: !state.lobby.friendlyFire });
+    });
+
+    lobbyView.querySelectorAll<HTMLSelectElement>('[data-ref="slot-fighter"]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const slotNum = Number(sel.dataset.slot) as OnlinePlayerSlot;
+        if (isHost) {
+          session.setSlotConfig(slotNum, { characterId: sel.value });
+        } else if (state.localSlot === slotNum) {
+          session.setGuestChoice({ characterId: sel.value });
+        }
+      });
+    });
+
+    lobbyView.querySelectorAll<HTMLSelectElement>('[data-ref="slot-team"]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const slotNum = Number(sel.dataset.slot) as OnlinePlayerSlot;
+        const team = sel.value as TeamId;
+        if (isHost) {
+          session.setSlotConfig(slotNum, { team });
+        } else if (state.localSlot === slotNum) {
+          session.setGuestChoice({ team });
+        }
+      });
+    });
+
+    lobbyView.querySelectorAll<HTMLSelectElement>('[data-ref="slot-ctrl"]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const slotNum = Number(sel.dataset.slot) as OnlinePlayerSlot;
+        const val = sel.value;
+        if (val === 'human') {
+          session.setSlotConfig(slotNum, { controlType: 'human' });
+        } else {
+          const diff = val.replace('cpu_', '') as Exclude<CpuDifficulty, 'off'>;
+          session.setSlotConfig(slotNum, { controlType: 'cpu', cpuDifficulty: diff });
+        }
+      });
+    });
+
+    lobbyView.querySelector<HTMLButtonElement>('[data-act="toggle-my-ready"]')?.addEventListener('click', () => {
+      const mine = state.lobby.slots.find((s) => s.slot === state.localSlot);
+      if (!mine) return;
+      if (isHost) {
+        session.setHostLobbyConfig({ hostReady: !mine.ready });
+      } else {
+        session.setGuestChoice({ ready: !mine.ready });
+      }
+    });
+
     lobbyView.querySelector<HTMLSelectElement>('[data-ref="arena-select"]')?.addEventListener('change', (e) => {
       session.setHostLobbyConfig({ arenaId: (e.currentTarget as HTMLSelectElement).value as ArenaId });
     });
     lobbyView.querySelector<HTMLSelectElement>('[data-ref="stocks-select"]')?.addEventListener('change', (e) => {
       session.setHostLobbyConfig({ stocks: Number((e.currentTarget as HTMLSelectElement).value) });
-    });
-    lobbyView.querySelector<HTMLButtonElement>('[data-act="toggle-host-ready"]')?.addEventListener('click', () => {
-      session.setHostLobbyConfig({ hostReady: !state.lobby.hostReady });
-    });
-    lobbyView.querySelector<HTMLButtonElement>('[data-act="toggle-guest-ready"]')?.addEventListener('click', () => {
-      session.setGuestChoice({ guestReady: !state.lobby.guestReady });
     });
     lobbyView.querySelector<HTMLButtonElement>('[data-act="start-match"]')?.addEventListener('click', () => {
       session.startMatch();
@@ -348,7 +518,9 @@ export function mountOnlineScreen(
   backHomeBtn.addEventListener('click', handleBackHome);
   cleanups.push(() => backHomeBtn.removeEventListener('click', handleBackHome));
 
-  renderLobbyState(session.getState());
+  const initialState = session.getState();
+  lastLobbyRenderKey = buildLobbyRenderKey(initialState);
+  renderLobbyState(initialState);
 
   return () => {
     for (const fn of cleanups) fn();

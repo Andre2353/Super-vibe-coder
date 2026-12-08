@@ -56,7 +56,7 @@
 }
 
 .online-card {
-  width: min(860px, 100%);
+  width: min(960px, 100%);
   padding: 24px 28px;
   background: var(--bg-panel);
   border: 3px solid var(--border-iron-light);
@@ -233,4 +233,79 @@
 .online-match__bar-actions {
   display: flex;
   gap: 8px;
+}
+
+.online-create-actions,
+.online-lobby__top-actions,
+.online-mode-switch,
+.online-slot-card__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.online-share-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: var(--bg-obsidian);
+  border: 1px solid var(--gold);
+}
+
+.online-share-strip__code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.online-code-badge--compact {
+  padding: 6px 14px;
+  margin-bottom: 0;
+  font-size: 1.1rem;
+  letter-spacing: 0.14em;
+}
+
+.online-lobby__grid--4p {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.online-slot-card--blue {
+  border-top: 3px solid var(--cyan-arcane);
+}
+
+.online-slot-card--red {
+  border-top: 3px solid var(--crimson-bright);
+}
+
+.online-slot-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.online-team-pill {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  text-transform: uppercase;
+  border: 1px solid var(--border-iron);
+}
+
+.online-team-pill--blue {
+  color: var(--cyan-arcane);
+  border-color: var(--cyan-arcane);
+  background: rgba(68, 214, 232, 0.12);
+}
+
+.online-team-pill--red {
+  color: #ff8a80;
+  border-color: var(--crimson-bright);
+  background: rgba(255, 85, 72, 0.12);
 }
