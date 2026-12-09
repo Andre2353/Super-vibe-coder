@@ -386,7 +386,11 @@ export class OnlineGameEngine {
           const p = this.world.getPlayerById(ev.playerId);
           const heavy = ev.attackId === 'ground_heavy' || ev.attackId === 'air_heavy';
           if (p) {
-            this.particles.spawnSlashArc(ev.position, ev.facing, heavy, p.profile.accentColor);
+            this.particles.spawnProjectileBurst(
+              { x: ev.position.x - ev.facing * 8, y: ev.position.y - 44 },
+              heavy ? '#e8c776' : p.profile.accentColor,
+              heavy ? 5 : 3
+            );
           }
           this.audio.play(ev.aerial ? 'attack_air' : heavy ? 'attack_heavy' : 'attack_light');
           break;
@@ -395,14 +399,17 @@ export class OnlineGameEngine {
           const p = this.world.getPlayerById(ev.playerId);
           this.audio.play(ev.sfx);
           if (p) {
-            this.particles.spawnProjectileBurst(
-              { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
-              p.profile.accentColor,
-              10
-            );
+            if (p.profile.special.behavior === 'blink_strike') {
+              this.particles.spawnBlinkDeparture(ev.position, p.profile.accentColor);
+            } else {
+              this.particles.spawnProjectileBurst(
+                { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
+                p.profile.accentColor,
+                9
+              );
+            }
             if (p.profile.special.behavior !== 'projectile') {
-              this.particles.spawnSlashArc(ev.position, ev.facing, true, p.profile.accentColor);
-              this.screenShake.trigger(3.5, 5);
+              this.screenShake.trigger(2.6, 4);
             }
           }
           break;
@@ -423,9 +430,10 @@ export class OnlineGameEngine {
           this.particles.spawnProjectileBurst(ev.position, ev.color, 8);
           break;
         case 'hit_landed': {
-          const heavy = ev.launchSpeed >= 480;
-          this.particles.spawnHitSparks(ev.contactPoint, ev.launchSpeed);
-          this.screenShake.trigger(heavy ? Math.min(14, ev.launchSpeed * 0.013) : 3.5, heavy ? 10 : 5);
+          const attacker = this.world.getPlayerById(ev.attackerId);
+          const heavy = ev.launchSpeed >= 440;
+          this.particles.spawnHitSparks(ev.contactPoint, ev.launchSpeed, attacker?.profile.accentColor);
+          this.screenShake.trigger(heavy ? Math.min(11, ev.launchSpeed * 0.012) : 2.8, heavy ? 8 : 4);
           this.audio.play('hitstop');
           this.audio.play(ev.attackId === 'projectile' ? 'projectile_hit' : heavy ? 'hit_heavy' : 'hit_light');
           break;

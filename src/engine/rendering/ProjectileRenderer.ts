@@ -1,9 +1,10 @@
 import type { World } from '../core/World';
-import type { PlayerRuntime, ProjectileRuntime, Vector2 } from '../types';
+import type { ProjectileRuntime, Vector2 } from '../types';
+import { renderPlayerCombatVfx } from './CombatVfxRenderer';
 
 /**
  * Renders high-impact 16-bit pixel-art silhouettes for all ranged projectiles,
- * melee special energy slashes/shockwaves, cast starbursts, and shield barriers.
+ * zone area indicators, and player combat/special VFX.
  */
 export function renderProjectilesAndSpecialVfx(
   ctx: CanvasRenderingContext2D,
@@ -12,7 +13,7 @@ export function renderProjectilesAndSpecialVfx(
 ): void {
   for (const player of world.players) {
     if (player.currentAction === 'ko' || player.eliminated) continue;
-    renderPlayerSpecialVfx(ctx, player, world.tick);
+    renderPlayerCombatVfx(ctx, world, player);
   }
 
   for (const proj of world.projectiles) {
@@ -22,101 +23,6 @@ export function renderProjectilesAndSpecialVfx(
       y: proj.previousPosition.y + (proj.position.y - proj.previousPosition.y) * alpha,
     };
     renderSingleProjectile(ctx, proj, pos, world.tick);
-  }
-}
-
-function renderPlayerSpecialVfx(
-  ctx: CanvasRenderingContext2D,
-  player: PlayerRuntime,
-  tick: number
-): void {
-  const pos = player.physics.position;
-  const facing = player.combat.activeSpecial?.facing ?? player.physics.facing;
-  const accent = player.profile.accentColor;
-
-  // 1. Crisp 4-point pixel starburst on special startup
-  if (player.combat.castFlashTicks > 0) {
-    const mx = Math.round(pos.x + facing * 34);
-    const my = Math.round(pos.y - 44);
-    const arm = 8 + (player.combat.castFlashTicks % 3) * 2;
-    ctx.save();
-    ctx.fillStyle = '#120e1a';
-    ctx.fillRect(mx - arm - 2, my - 4, (arm + 2) * 2, 8);
-    ctx.fillRect(mx - 4, my - arm - 2, 8, (arm + 2) * 2);
-    ctx.fillStyle = accent;
-    ctx.fillRect(mx - arm, my - 2, arm * 2, 4);
-    ctx.fillRect(mx - 2, my - arm, 4, arm * 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(mx - 2, my - 2, 4, 4);
-    ctx.restore();
-  }
-
-  // 2. Active Melee Special VFX (Dash Slash, Leap Slam Shockwave, Blink X-Slash)
-  const active = player.combat.activeSpecial;
-  const special = player.profile.special;
-  if (
-    active &&
-    special.behavior !== 'projectile' &&
-    active.tickInMove >= special.startupTicks &&
-    active.tickInMove < special.startupTicks + special.activeTicks
-  ) {
-    const cx = Math.round(pos.x);
-    const cy = Math.round(pos.y - 40);
-    ctx.save();
-
-    if (special.behavior === 'dash_attack') {
-      // Speed streaks trailing behind + blazing forward crescent blade
-      for (let i = 0; i < 3; i++) {
-        const sy = cy - 18 + i * 16;
-        const len = 36 + ((tick + i * 3) % 3) * 12;
-        ctx.fillStyle = i === 1 ? '#ffffff' : accent;
-        ctx.fillRect(cx - facing * (len + 8), sy, len, 4);
-      }
-      const bx = cx + facing * 38;
-      ctx.fillStyle = '#120e1a';
-      ctx.fillRect(bx - 16, cy - 26, 32, 52);
-      ctx.fillStyle = accent;
-      ctx.fillRect(bx - 12, cy - 22, 24, 44);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(bx - 4, cy - 18, 10, 36);
-    } else if (special.behavior === 'leap_slam') {
-      // Expanding golden seismic shockwave ring
-      const prog = (active.tickInMove - special.startupTicks) / Math.max(1, special.activeTicks);
-      const r = Math.round(28 + prog * 48);
-      ctx.fillStyle = '#120e1a';
-      ctx.fillRect(cx - r - 2, Math.round(pos.y) - 18, (r + 2) * 2, 22);
-      ctx.fillStyle = accent;
-      ctx.fillRect(cx - r, Math.round(pos.y) - 14, r * 2, 14);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cx - Math.round(r * 0.7), Math.round(pos.y) - 10, Math.round(r * 1.4), 6);
-    } else if (special.behavior === 'blink_strike') {
-      // Dramatic crimson ambush X-slash
-      const sx = cx + facing * 26;
-      for (let k = -24; k <= 24; k += 4) {
-        ctx.fillStyle = accent;
-        ctx.fillRect(sx + k - 3, cy + k - 3, 6, 6);
-        ctx.fillRect(sx + k - 3, cy - k - 3, 6, 6);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(sx + k - 1, cy + k - 1, 2, 2);
-        ctx.fillRect(sx + k - 1, cy - k - 1, 2, 2);
-      }
-    }
-    ctx.restore();
-  }
-
-  // 3. Shield Reflector Energy Barrier (Cavalheiro)
-  if (player.combat.reflectActiveTicks > 0) {
-    const sx = Math.round(pos.x + facing * 26);
-    const sy = Math.round(pos.y - 42);
-    const pulse = (tick >> 1) % 2 === 0;
-    ctx.save();
-    ctx.fillStyle = '#120e1a';
-    ctx.fillRect(sx - 12, sy - 38, 24, 76);
-    ctx.fillStyle = pulse ? '#8ef5ff' : '#44d6e8';
-    ctx.fillRect(sx - 10, sy - 36, 20, 72);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx - 4, sy - 30, 8, 60);
-    ctx.restore();
   }
 }
 
@@ -250,20 +156,28 @@ function renderSingleProjectile(
 
     case 'roots': {
       const sway = Math.round(Math.sin(tick * 0.25 + proj.id) * 2);
+      const halfW = Math.round(proj.width * 0.5);
+      const halfH = Math.round(proj.height * 0.5);
       ctx.fillStyle = '#120e1a';
-      ctx.fillRect(-proj.width * 0.5 - 2, 4, proj.width + 4, 20);
+      ctx.fillRect(-halfW - 2, halfH - 16, proj.width + 4, 18);
       ctx.fillStyle = '#244f2c';
-      ctx.fillRect(-proj.width * 0.5, 6, proj.width, 16);
-      for (let i = -3; i <= 3; i++) {
-        const rx = i * 11;
-        const rh = 34 + ((i + 4) % 2) * 14;
+      ctx.fillRect(-halfW, halfH - 14, proj.width, 14);
+      const spikeCount = Math.max(4, Math.floor(proj.width / 12));
+      for (let i = 0; i < spikeCount; i++) {
+        const frac = spikeCount > 1 ? i / (spikeCount - 1) - 0.5 : 0;
+        const rx = Math.round(frac * (proj.width - 10));
+        const rh = Math.round(proj.height * (i % 2 === 0 ? 0.92 : 0.7));
         ctx.fillStyle = '#120e1a';
-        ctx.fillRect(rx - 6 + sway, 16 - rh - 2, 12, rh + 2);
+        ctx.fillRect(rx - 5 + sway, halfH - rh - 2, 10, rh + 2);
         ctx.fillStyle = proj.color;
-        ctx.fillRect(rx - 4 + sway, 16 - rh, 8, rh);
+        ctx.fillRect(rx - 3 + sway, halfH - rh, 6, rh);
         ctx.fillStyle = proj.coreColor;
-        ctx.fillRect(rx - 2 + sway, 14 - rh, 4, 8);
+        ctx.fillRect(rx - 1 + sway, halfH - rh, 2, 8);
       }
+      // Clear zone boundary ticks matching exact collision width
+      ctx.fillStyle = proj.coreColor;
+      ctx.fillRect(-halfW, halfH - 2, 6, 4);
+      ctx.fillRect(halfW - 6, halfH - 2, 6, 4);
       break;
     }
 
@@ -271,15 +185,17 @@ function renderSingleProjectile(
       const pulse = (tick >> 1) % 2 === 0;
       const w = Math.round(proj.width);
       const h = Math.round(proj.height);
+      const halfW = Math.round(w * 0.5);
+      const halfH = Math.round(h * 0.5);
       ctx.fillStyle = '#120e1a';
-      ctx.fillRect(-w * 0.5 - 4, -h * 0.5, w + 8, h);
+      ctx.fillRect(-halfW - 4, -halfH, w + 8, h);
       ctx.fillStyle = proj.color;
-      ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.fillRect(-halfW, -halfH, w, h);
       ctx.fillStyle = pulse ? '#ffffff' : proj.coreColor;
-      ctx.fillRect(-Math.round(w * 0.28), -h * 0.5, Math.round(w * 0.56), h);
-      // Base judgment shockwave
+      ctx.fillRect(-Math.round(w * 0.28), -halfH, Math.round(w * 0.56), h);
+      // Base judgment boundary matching exact hitbox width
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-w * 0.7, h * 0.5 - 8, w * 1.4, 8);
+      ctx.fillRect(-halfW - 4, halfH - 6, w + 8, 6);
       break;
     }
   }

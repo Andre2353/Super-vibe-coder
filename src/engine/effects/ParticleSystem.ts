@@ -27,8 +27,19 @@ interface SlashArc {
   maxLife: number;
 }
 
+interface ImpactRing {
+  active: boolean;
+  x: number;
+  y: number;
+  maxRadius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
 const PARTICLE_POOL_SIZE = 260;
 const SLASH_POOL_SIZE = 16;
+const IMPACT_RING_POOL_SIZE = 12;
 
 /**
  * Pooled cosmetic pixel-art particle & slash-arc system.
@@ -38,6 +49,7 @@ export class ParticleSystem {
   private readonly rng: SeededRng;
   private readonly pool: Particle[] = [];
   private readonly slashes: SlashArc[] = [];
+  private readonly rings: ImpactRing[] = [];
   private ambientTimer = 0;
 
   constructor(seed = 0x77fa1234) {
@@ -70,6 +82,17 @@ export class ParticleSystem {
         maxLife: 1,
       });
     }
+    for (let i = 0; i < IMPACT_RING_POOL_SIZE; i++) {
+      this.rings.push({
+        active: false,
+        x: 0,
+        y: 0,
+        maxRadius: 28,
+        color: '#ffffff',
+        life: 0,
+        maxLife: 1,
+      });
+    }
   }
 
   public reset(seed = 0x77fa1234): void {
@@ -77,6 +100,7 @@ export class ParticleSystem {
     this.ambientTimer = 0;
     for (const p of this.pool) p.active = false;
     for (const s of this.slashes) s.active = false;
+    for (const r of this.rings) r.active = false;
   }
 
   public spawnRunDust(feet: Vector2, facing: FacingDirection): void {
@@ -165,12 +189,12 @@ export class ParticleSystem {
     slot.life = slot.maxLife;
   }
 
-  public spawnHitSparks(contact: Vector2, launchSpeed: number): void {
-    const heavy = launchSpeed >= 480;
-    const count = heavy ? 20 : 10;
+  public spawnHitSparks(contact: Vector2, launchSpeed: number, accent?: string): void {
+    const heavy = launchSpeed >= 440;
+    const count = heavy ? 18 : 10;
     for (let i = 0; i < count; i++) {
       const angle = this.rng.nextRange(0, Math.PI * 2);
-      const speed = this.rng.nextRange(heavy ? 120 : 70, heavy ? 380 : 210);
+      const speed = this.rng.nextRange(heavy ? 120 : 70, heavy ? 360 : 210);
       this.emit({
         x: contact.x,
         y: contact.y,
@@ -178,8 +202,36 @@ export class ParticleSystem {
         vy: Math.sin(angle) * speed,
         gravity: 260,
         size: heavy ? this.rng.nextInt(4, 8) : this.rng.nextInt(3, 5),
-        maxLife: this.rng.nextInt(12, 24),
-        color: i % 3 === 0 ? '#ffffff' : heavy ? '#ff6438' : '#e8c776',
+        maxLife: this.rng.nextInt(12, 22),
+        color: i % 3 === 0 ? '#ffffff' : heavy ? '#ff6438' : accent ?? '#e8c776',
+        layer: 'fg',
+      });
+    }
+    this.spawnImpactRing(contact, heavy, accent ?? (heavy ? '#ff7a45' : '#e8c776'));
+  }
+
+  public spawnImpactRing(contact: Vector2, heavy: boolean, color: string): void {
+    const slot = this.rings.find((r) => !r.active) ?? this.rings[0]!;
+    slot.active = true;
+    slot.x = contact.x;
+    slot.y = contact.y;
+    slot.maxRadius = heavy ? 34 : 20;
+    slot.color = color;
+    slot.maxLife = heavy ? 9 : 6;
+    slot.life = slot.maxLife;
+  }
+
+  public spawnBlinkDeparture(feet: Vector2, accent: string): void {
+    for (let i = 0; i < 12; i++) {
+      this.emit({
+        x: feet.x + this.rng.nextRange(-14, 14),
+        y: feet.y - this.rng.nextRange(8, 66),
+        vx: this.rng.nextRange(-65, 65),
+        vy: this.rng.nextRange(-50, 20),
+        gravity: 0,
+        size: this.rng.nextInt(4, 6),
+        maxLife: this.rng.nextInt(12, 18),
+        color: i % 3 === 0 ? accent : '#2b1b3d',
         layer: 'fg',
       });
     }
@@ -281,6 +333,14 @@ export class ParticleSystem {
         s.active = false;
       }
     }
+
+    for (const r of this.rings) {
+      if (!r.active) continue;
+      r.life -= 1;
+      if (r.life <= 0) {
+        r.active = false;
+      }
+    }
   }
 
   public renderLayer(ctx: CanvasRenderingContext2D, layer: 'bg' | 'fg'): void {
@@ -315,6 +375,26 @@ export class ParticleSystem {
           const sy = Math.round((s.y + Math.sin(a) * s.radius) * 0.5) * 2;
           ctx.fillStyle = i % 3 === 0 ? '#ffffff' : s.color;
           ctx.fillRect(sx - thickness * 0.5, sy - thickness * 0.5, thickness, thickness);
+        }
+        ctx.restore();
+      }
+
+      for (const r of this.rings) {
+        if (!r.active) continue;
+        const progress = 1 - r.life / r.maxLife;
+        const radius = Math.max(4, Math.round((6 + progress * r.maxRadius) * 0.5) * 2);
+        const cx = Math.round(r.x * 0.5) * 2;
+        const cy = Math.round(r.y * 0.5) * 2;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.25, 1 - progress * 0.85);
+        // 8-point pixel diamond shock-ring on hit contact
+        const ringPoints = 12;
+        for (let i = 0; i < ringPoints; i++) {
+          const a = (i / ringPoints) * Math.PI * 2;
+          const rx = Math.round((cx + Math.cos(a) * radius) * 0.5) * 2;
+          const ry = Math.round((cy + Math.sin(a) * radius) * 0.5) * 2;
+          ctx.fillStyle = i % 2 === 0 ? '#ffffff' : r.color;
+          ctx.fillRect(rx - 2, ry - 2, 4, 4);
         }
         ctx.restore();
       }

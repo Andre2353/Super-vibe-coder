@@ -189,6 +189,27 @@ export class GameEngine {
     if (this.world.phase === 'fighting') {
       const p1Raw = this.input.consumePlayerFrame(1);
       const p2Raw = this.input.consumePlayerFrame(2);
+      const hasHumanP2 = this.world.players.some(
+        (p) =>
+          p.controlType === 'human' &&
+          p.humanSlot === 2 &&
+          !(this.world.players.length === 2 && p.id === 2 && this.cpuDifficulty !== 'off')
+      );
+      // In solo / vs-CPU matches, merge WASD and Arrow keys for P1 so ArrowDown works seamlessly
+      const p1Effective = hasHumanP2
+        ? p1Raw
+        : {
+            left: p1Raw.left || p2Raw.left,
+            right: p1Raw.right || p2Raw.right,
+            up: p1Raw.up || p2Raw.up,
+            down: p1Raw.down || p2Raw.down,
+            jumpPressed: p1Raw.jumpPressed || p2Raw.jumpPressed,
+            downPressed: p1Raw.downPressed || p2Raw.downPressed,
+            quickAttackPressed: p1Raw.quickAttackPressed || p2Raw.quickAttackPressed,
+            heavyAttackPressed: p1Raw.heavyAttackPressed || p2Raw.heavyAttackPressed,
+            specialPressed: p1Raw.specialPressed || p2Raw.specialPressed,
+            dodgePressed: p1Raw.dodgePressed || p2Raw.dodgePressed,
+          };
       const inputs = this.world.players.map((player) => {
         if (player.controlType === 'cpu') {
           const level = player.cpuDifficulty ?? (this.cpuDifficulty === 'off' ? 'medium' : this.cpuDifficulty);
@@ -197,7 +218,7 @@ export class GameEngine {
         if (this.world.players.length === 2 && player.id === 2 && this.cpuDifficulty !== 'off') {
           return this.cpu.computeInputFrame(this.world, player.id, this.cpuDifficulty);
         }
-        if (player.humanSlot === 1) return p1Raw;
+        if (player.humanSlot === 1) return p1Effective;
         if (player.humanSlot === 2) return p2Raw;
         return createEmptyInputFrame();
       });
@@ -287,7 +308,11 @@ export class GameEngine {
       case 'attack_started': {
         const player = this.world.players[ev.playerId - 1]!;
         const heavy = ev.attackId === 'ground_heavy' || ev.attackId === 'air_heavy';
-        this.particles.spawnSlashArc(ev.position, ev.facing, heavy, player.profile.accentColor);
+        this.particles.spawnProjectileBurst(
+          { x: ev.position.x - ev.facing * 8, y: ev.position.y - 44 },
+          heavy ? '#e8c776' : player.profile.accentColor,
+          heavy ? 5 : 3
+        );
         if (ev.aerial) {
           this.audio.play('attack_air');
         } else {
@@ -296,11 +321,12 @@ export class GameEngine {
         break;
       }
       case 'hit_landed': {
-        const heavyHit = ev.launchSpeed >= 480;
-        this.particles.spawnHitSparks(ev.contactPoint, ev.launchSpeed);
+        const attacker = this.world.getPlayerById(ev.attackerId);
+        const heavyHit = ev.launchSpeed >= 440;
+        this.particles.spawnHitSparks(ev.contactPoint, ev.launchSpeed, attacker?.profile.accentColor);
         this.screenShake.trigger(
-          heavyHit ? Math.min(14, ev.launchSpeed * 0.013) : 3.5,
-          heavyHit ? 10 : 5
+          heavyHit ? Math.min(11, ev.launchSpeed * 0.012) : 2.8,
+          heavyHit ? 8 : 4
         );
         this.audio.play('hitstop');
         if (ev.attackId === 'projectile') {
@@ -314,14 +340,17 @@ export class GameEngine {
         const player = this.world.players[ev.playerId - 1];
         this.audio.play(ev.sfx);
         if (player) {
-          this.particles.spawnProjectileBurst(
-            { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
-            player.profile.accentColor,
-            10
-          );
+          if (player.profile.special.behavior === 'blink_strike') {
+            this.particles.spawnBlinkDeparture(ev.position, player.profile.accentColor);
+          } else {
+            this.particles.spawnProjectileBurst(
+              { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
+              player.profile.accentColor,
+              9
+            );
+          }
           if (player.profile.special.behavior !== 'projectile') {
-            this.particles.spawnSlashArc(ev.position, ev.facing, true, player.profile.accentColor);
-            this.screenShake.trigger(3.5, 5);
+            this.screenShake.trigger(2.6, 4);
           }
         }
         break;
