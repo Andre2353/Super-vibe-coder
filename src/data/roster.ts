@@ -3,6 +3,7 @@ import {
   type AttackTuningModifiers,
 } from '../engine/combat/AttackDefinitions';
 import type { FighterCombatProfile, SpecialMoveDefinition } from '../engine/types';
+import { FIGHTER_BALANCE } from './balance';
 
 interface FighterSeed {
   id: string;
@@ -22,7 +23,45 @@ interface FighterSeed {
   special: SpecialMoveDefinition;
 }
 
-function createProfile(seed: FighterSeed): FighterCombatProfile {
+function applyFighterBalance(seed: FighterSeed): FighterSeed {
+  const bal = FIGHTER_BALANCE[seed.id];
+  if (!bal) {
+    return seed;
+  }
+  const sb = bal.special;
+  const mergedSpecial: SpecialMoveDefinition = {
+    ...seed.special,
+    cooldownTicks: sb.cooldownTicks,
+    startupTicks: sb.startupTicks,
+    activeTicks: sb.activeTicks,
+    recoveryTicks: sb.recoveryTicks,
+    damage: sb.damage,
+    baseKB: sb.baseKB,
+    kbScaling: sb.kbScaling,
+    hitstopTicks: sb.hitstopTicks,
+    hitboxOffset: sb.hitboxOffset ?? seed.special.hitboxOffset,
+    hitboxSize: sb.hitboxSize ?? seed.special.hitboxSize,
+    dashSpeedX: sb.dashSpeedX ?? seed.special.dashSpeedX,
+    dashSpeedY: sb.dashSpeedY ?? seed.special.dashSpeedY,
+    blinkDistance: sb.blinkDistance ?? seed.special.blinkDistance,
+    projectile: seed.special.projectile
+      ? {
+          ...seed.special.projectile,
+          ...(sb.projectile ?? {}),
+        }
+      : undefined,
+  };
+  return {
+    ...seed,
+    groundSpeed: bal.groundSpeed,
+    airSpeed: bal.airSpeed,
+    attackMods: { ...bal.attackMods },
+    special: mergedSpecial,
+  };
+}
+
+function createProfile(rawSeed: FighterSeed): FighterCombatProfile {
+  const seed = applyFighterBalance(rawSeed);
   const agility = seed.groundSpeed / 360;
   return {
     characterId: seed.id,

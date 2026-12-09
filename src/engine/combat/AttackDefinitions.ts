@@ -1,3 +1,4 @@
+import { COMBAT_BALANCE, type BasicAttackBaseConfig } from '../../data/balance';
 import type { AttackDefinition, AttackKind } from '../types';
 
 export interface AttackTuningModifiers {
@@ -8,12 +9,41 @@ export interface AttackTuningModifiers {
   recoveryDeltaTicks?: number;
 }
 
+function buildSingleAttack(
+  id: AttackKind,
+  base: BasicAttackBaseConfig,
+  dmgMul: number,
+  kbMul: number,
+  rangeBonus: number,
+  startupDelta: number,
+  recoveryDelta: number
+): AttackDefinition {
+  return {
+    id,
+    name: base.name,
+    aerial: base.aerial,
+    startupTicks: Math.max(base.minStartupTicks, base.startupTicks + startupDelta),
+    activeTicks: base.activeTicks,
+    recoveryTicks: Math.max(base.minRecoveryTicks, base.recoveryTicks + recoveryDelta),
+    damage: Math.max(base.minDamage, Math.round(base.damage * dmgMul)),
+    baseKB: Math.round(base.baseKB * kbMul),
+    kbScaling: Number((base.kbScaling * kbMul).toFixed(2)),
+    launchAngle: base.launchAngle,
+    hitboxOffset: {
+      x: base.hitboxOffset.x + rangeBonus * base.rangeOffsetScale,
+      y: base.hitboxOffset.y,
+    },
+    hitboxSize: {
+      width: base.hitboxSize.width + rangeBonus,
+      height: base.hitboxSize.height,
+    },
+    hitstopTicks: base.hitstopTicks,
+  };
+}
+
 /**
- * Builds the 4 prototype basic attacks for Phase 2 in integer 60 Hz ticks:
- * - ground_light: quick jab/slash (low startup, low recovery, combo starter)
- * - ground_heavy: heavy Smash strike (higher startup, strong KO scaling, 5-tick hitstop)
- * - air_light: fast aerial slash (crisp active window in midair)
- * - air_heavy: heavy aerial finisher (high knockback, 5-tick hitstop)
+ * Builds the 4 basic attacks from the centralized `COMBAT_BALANCE.basicAttacks`
+ * configuration in integer 60 Hz ticks.
  */
 export function buildPrototypeAttackSet(
   mods: AttackTuningModifiers = {}
@@ -23,67 +53,12 @@ export function buildPrototypeAttackSet(
   const rangeBonus = mods.rangeBonus ?? 0;
   const startupDelta = mods.startupDeltaTicks ?? 0;
   const recoveryDelta = mods.recoveryDeltaTicks ?? 0;
+  const b = COMBAT_BALANCE.basicAttacks;
 
   return {
-    ground_light: {
-      id: 'ground_light',
-      name: 'Golpe Rápido Terrestre',
-      aerial: false,
-      startupTicks: Math.max(2, 4 + startupDelta),
-      activeTicks: 4,
-      recoveryTicks: Math.max(5, 8 + recoveryDelta),
-      damage: Math.max(1, Math.round(6 * dmgMul)),
-      baseKB: Math.round(230 * kbMul),
-      kbScaling: Number((2.5 * kbMul).toFixed(2)),
-      launchAngle: 36,
-      hitboxOffset: { x: 40 + rangeBonus * 0.5, y: -42 },
-      hitboxSize: { width: 52 + rangeBonus, height: 38 },
-      hitstopTicks: 3, // ~50 ms at 60 Hz
-    },
-    ground_heavy: {
-      id: 'ground_heavy',
-      name: 'Golpe Forte Terrestre (Smash)',
-      aerial: false,
-      startupTicks: Math.max(5, 10 + startupDelta),
-      activeTicks: 5,
-      recoveryTicks: Math.max(9, 13 + recoveryDelta),
-      damage: Math.max(2, Math.round(16 * dmgMul)),
-      baseKB: Math.round(360 * kbMul),
-      kbScaling: Number((6.2 * kbMul).toFixed(2)),
-      launchAngle: 42,
-      hitboxOffset: { x: 50 + rangeBonus * 0.6, y: -44 },
-      hitboxSize: { width: 68 + rangeBonus, height: 48 },
-      hitstopTicks: 4,
-    },
-    air_light: {
-      id: 'air_light',
-      name: 'Ataque Aéreo Rápido',
-      aerial: true,
-      startupTicks: Math.max(2, 4 + startupDelta),
-      activeTicks: 5,
-      recoveryTicks: Math.max(6, 9 + recoveryDelta),
-      damage: Math.max(1, Math.round(7 * dmgMul)),
-      baseKB: Math.round(240 * kbMul),
-      kbScaling: Number((2.9 * kbMul).toFixed(2)),
-      launchAngle: 38,
-      hitboxOffset: { x: 38 + rangeBonus * 0.5, y: -40 },
-      hitboxSize: { width: 54 + rangeBonus, height: 42 },
-      hitstopTicks: 3, // ~50 ms at 60 Hz
-    },
-    air_heavy: {
-      id: 'air_heavy',
-      name: 'Ataque Aéreo Forte',
-      aerial: true,
-      startupTicks: Math.max(5, 9 + startupDelta),
-      activeTicks: 5,
-      recoveryTicks: Math.max(10, 15 + recoveryDelta),
-      damage: Math.max(2, Math.round(14 * dmgMul)),
-      baseKB: Math.round(330 * kbMul),
-      kbScaling: Number((5.6 * kbMul).toFixed(2)),
-      launchAngle: 32,
-      hitboxOffset: { x: 46 + rangeBonus * 0.6, y: -38 },
-      hitboxSize: { width: 62 + rangeBonus, height: 46 },
-      hitstopTicks: 5, // ~83 ms at 60 Hz
-    },
+    ground_light: buildSingleAttack('ground_light', b.ground_light, dmgMul, kbMul, rangeBonus, startupDelta, recoveryDelta),
+    ground_heavy: buildSingleAttack('ground_heavy', b.ground_heavy, dmgMul, kbMul, rangeBonus, startupDelta, recoveryDelta),
+    air_light: buildSingleAttack('air_light', b.air_light, dmgMul, kbMul, rangeBonus, startupDelta, recoveryDelta),
+    air_heavy: buildSingleAttack('air_heavy', b.air_heavy, dmgMul, kbMul, rangeBonus, startupDelta, recoveryDelta),
   };
 }
