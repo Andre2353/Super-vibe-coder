@@ -204,6 +204,7 @@ export interface PhysicsState {
   facing: FacingDirection;
   jumpsRemaining: number;
   dropThroughTicks: number;
+  dropThroughPlatformId: string | null;
   fastFalling: boolean;
 }
 
@@ -239,6 +240,7 @@ export interface CombatState {
 
 export interface BufferedActions {
   jumpTicks: number;
+  dropTicks: number;
   attackKind: ('quick' | 'heavy') | null;
   attackTicks: number;
   specialTicks: number;

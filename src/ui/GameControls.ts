@@ -161,11 +161,11 @@ export class GameControls {
     this.helpBarElement.innerHTML = `
       <div class="controls-guide__block">
         <strong class="controls-guide__p1">P1</strong>
-        <span>Mover: <kbd>A</kbd><kbd>D</kbd> • Pulo: <kbd>W</kbd> • Rápido: <kbd>F</kbd> • Forte: <kbd>G</kbd> • Especial (Mira <kbd>W</kbd>/<kbd>S</kbd>): <kbd>H</kbd> • Esquiva: <kbd>Shift</kbd></span>
+        <span>Mover: <kbd>A</kbd><kbd>D</kbd> • Pulo: <kbd>W</kbd> • Descer Plat.: <kbd>S</kbd> • Rápido: <kbd>F</kbd> • Forte: <kbd>G</kbd> • Especial (Mira <kbd>W</kbd>/<kbd>S</kbd>): <kbd>H</kbd> • Esquiva: <kbd>Shift</kbd></span>
       </div>
       <div class="controls-guide__block">
         <strong class="controls-guide__p2">P2</strong>
-        <span>Mover: <kbd>←</kbd><kbd>→</kbd> • Pulo: <kbd>↑</kbd> • Rápido: <kbd>J</kbd> • Forte: <kbd>K</kbd> • Especial (Mira <kbd>↑</kbd>/<kbd>↓</kbd>): <kbd>L</kbd> • Esquiva: <kbd>Enter</kbd>/<kbd>;</kbd></span>
+        <span>Mover: <kbd>←</kbd><kbd>→</kbd> • Pulo: <kbd>↑</kbd> • Descer Plat.: <kbd>↓</kbd> • Rápido: <kbd>J</kbd> • Forte: <kbd>K</kbd> • Especial (Mira <kbd>↑</kbd>/<kbd>↓</kbd>): <kbd>L</kbd> • Esquiva: <kbd>Enter</kbd>/<kbd>;</kbd></span>
       </div>
     `;
 

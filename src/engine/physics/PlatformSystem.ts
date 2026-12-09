@@ -26,6 +26,20 @@ export function getRespawnPlatformForPlayer(
   };
 }
 
+function shouldIgnoreSemisolidPlatform(
+  plat: PlatformDefinition,
+  phys: PlayerRuntime['physics']
+): boolean {
+  // Solid ground can NEVER be dropped through under any circumstance
+  if (plat.kind !== 'semisolid' || phys.dropThroughTicks <= 0) {
+    return false;
+  }
+  if (phys.dropThroughPlatformId !== null) {
+    return plat.id === phys.dropThroughPlatformId;
+  }
+  return true;
+}
+
 /**
  * Resolves solid and semisolid platform collisions using both previousPosition
  * and current position so high downward speeds cannot tunnel through thin platforms.
@@ -48,6 +62,15 @@ export function resolvePlatformCollisions(
     ? [...arenaPlatforms, respawnPlatform]
     : [...arenaPlatforms];
 
+  // Clear per-platform drop-through guard once feet pass completely below the dropped platform
+  if (phys.dropThroughPlatformId !== null) {
+    const droppedPlat = platforms.find((p) => p.id === phys.dropThroughPlatformId);
+    if (!droppedPlat || prevY > droppedPlat.y + droppedPlat.height + 2) {
+      phys.dropThroughPlatformId = null;
+      phys.dropThroughTicks = 0;
+    }
+  }
+
   // 1. Verify if an already-grounded player walked off their platform or started rising
   if (phys.grounded) {
     if (phys.velocity.y < 0) {
@@ -57,7 +80,7 @@ export function resolvePlatformCollisions(
       const activePlat = platforms.find((p) => p.id === phys.groundedPlatformId);
       const stillOnTop =
         activePlat !== undefined &&
-        !(activePlat.kind === 'semisolid' && phys.dropThroughTicks > 0) &&
+        !shouldIgnoreSemisolidPlatform(activePlat, phys) &&
         nextX + halfFootWidth > activePlat.x &&
         nextX - halfFootWidth < activePlat.x + activePlat.width &&
         Math.abs(nextY - activePlat.y) <= LANDING_SURFACE_EPSILON + 2;
@@ -86,7 +109,7 @@ export function resolvePlatformCollisions(
   if (phys.velocity.y >= 0 && nextY >= prevY) {
     const dy = nextY - prevY;
     for (const plat of platforms) {
-      if (plat.kind === 'semisolid' && phys.dropThroughTicks > 0) {
+      if (shouldIgnoreSemisolidPlatform(plat, phys)) {
         continue;
       }
 

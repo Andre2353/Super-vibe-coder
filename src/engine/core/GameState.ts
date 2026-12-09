@@ -78,6 +78,9 @@ function captureHitstopInputPresses(
     if (input.jumpPressed) {
       player.buffer.jumpTicks = 5;
     }
+    if (input.downPressed) {
+      player.buffer.dropTicks = 5;
+    }
     if (input.heavyAttackPressed) {
       player.buffer.attackKind = 'heavy';
       player.buffer.attackTicks = 5;

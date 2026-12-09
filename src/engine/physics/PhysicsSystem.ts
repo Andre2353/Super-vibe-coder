@@ -1,3 +1,4 @@
+import { COMBAT_BALANCE } from '../../data/balance';
 import type { World } from '../core/World';
 import { createEmptyInputFrame } from '../input/InputManager';
 import type { PlayerInputFrame, PlayerRuntime } from '../types';
@@ -5,7 +6,9 @@ import { getArenaById } from '../../data/arenas';
 import { resolvePlatformCollisions } from './PlatformSystem';
 import { applyDirectionalInfluence } from './KnockbackSystem';
 
-const DROP_THROUGH_GUARD_TICKS = 12;
+export const DROP_THROUGH_GUARD_TICKS = COMBAT_BALANCE.platformDropThrough.guardTicks;
+export const DROP_THROUGH_NUDGE_PX = COMBAT_BALANCE.platformDropThrough.nudgePx;
+export const DROP_THROUGH_INITIAL_VY = COMBAT_BALANCE.platformDropThrough.initialVy;
 const HITSTUN_AIR_DRAG = 1.85;
 const PLAYER_PUSH_FORCE = 260;
 const EMPTY_INPUT = createEmptyInputFrame();
@@ -37,6 +40,9 @@ export function stepPhysicsSystem(
 
     if (player.physics.dropThroughTicks > 0) {
       player.physics.dropThroughTicks -= 1;
+      if (player.physics.dropThroughTicks === 0) {
+        player.physics.dropThroughPlatformId = null;
+      }
     }
 
     if (player.combat.landSquashTicks > 0) {
@@ -100,31 +106,47 @@ function stepSinglePlayerPhysics(
 
   const moveAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
-  // Responsive semisolid platform drop-through: pressing Down (S / ArrowDown) immediately drops through!
+  // Responsive semisolid platform drop-through: ArrowDown / S drops cleanly through one-way platforms,
+  // never bypassing solid ground and never conflicting with directional attacks or down-aimed specials.
+  const pressingCombatAction =
+    input.quickAttackPressed || input.heavyAttackPressed || input.specialPressed;
   const canDropThrough =
     phys.grounded &&
+    !pressingCombatAction &&
     combat.hitstunTicks === 0 &&
     combat.activeAttack === null &&
     combat.activeSpecial === null &&
     combat.dodgeTicksRemaining === 0;
 
   if (canDropThrough) {
+    const halfFootW = profile.hurtbox.width * 0.42;
     const standingPlat =
-      world.arena.platforms.find((p) => p.id === phys.groundedPlatformId) ?? null;
+      world.arena.platforms.find((p) => p.id === phys.groundedPlatformId) ??
+      world.arena.platforms.find(
+        (p) =>
+          phys.position.x + halfFootW > p.x &&
+          phys.position.x - halfFootW < p.x + p.width &&
+          Math.abs(phys.position.y - p.y) <= 6
+      ) ??
+      null;
+    const isRespawnPlat = phys.groundedPlatformId === `respawn_p${player.id}`;
     const onSemisolid =
-      (standingPlat !== null && standingPlat.kind === 'semisolid') ||
-      phys.groundedPlatformId === `respawn_p${player.id}`;
+      (standingPlat !== null && standingPlat.kind === 'semisolid') || isRespawnPlat;
 
     if (input.downPressed) {
       player.buffer.lastDownTapTick = world.tick;
     }
 
-    if (onSemisolid && (input.downPressed || input.down)) {
+    const wantsDrop = player.buffer.dropTicks > 0 || input.downPressed || input.down;
+    if (onSemisolid && wantsDrop) {
       phys.dropThroughTicks = DROP_THROUGH_GUARD_TICKS;
+      phys.dropThroughPlatformId = standingPlat ? standingPlat.id : phys.groundedPlatformId;
       phys.grounded = false;
       phys.groundedPlatformId = null;
+      phys.position.y += DROP_THROUGH_NUDGE_PX;
+      phys.velocity.y = Math.max(phys.velocity.y, DROP_THROUGH_INITIAL_VY);
       phys.jumpsRemaining = Math.min(phys.jumpsRemaining, Math.max(0, profile.maxJumps - 1));
-      phys.velocity.y = Math.max(phys.velocity.y, 165);
+      player.buffer.dropTicks = 0;
       player.buffer.jumpTicks = 0;
     }
   } else if (input.downPressed) {
@@ -204,6 +226,8 @@ function stepSinglePlayerPhysics(
       }
       phys.grounded = false;
       phys.groundedPlatformId = null;
+      phys.dropThroughTicks = 0;
+      phys.dropThroughPlatformId = null;
       phys.fastFalling = false;
       phys.jumpsRemaining = isDoubleJump
         ? Math.max(0, phys.jumpsRemaining - 1)

@@ -141,6 +141,7 @@ function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number)
   player.physics.groundedPlatformId = `respawn_p${player.id}`;
   player.physics.fastFalling = false;
   player.physics.dropThroughTicks = 0;
+  player.physics.dropThroughPlatformId = null;
   player.physics.jumpsRemaining = player.profile.maxJumps;
   player.physics.facing = nearestEnemy
     ? nearestEnemy.physics.position.x >= respawnPoint.x
@@ -157,6 +158,7 @@ function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number)
   player.combat.hurtFlashTicks = 0;
 
   player.buffer.jumpTicks = 0;
+  player.buffer.dropTicks = 0;
   player.buffer.attackTicks = 0;
   player.buffer.attackKind = null;
   player.buffer.specialTicks = 0;

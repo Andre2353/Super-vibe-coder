@@ -76,6 +76,7 @@ export function createPlayerRuntime(
       facing,
       jumpsRemaining: profile.maxJumps,
       dropThroughTicks: 0,
+      dropThroughPlatformId: null,
       fastFalling: false,
     },
     combat: {
@@ -101,6 +102,7 @@ export function createPlayerRuntime(
     },
     buffer: {
       jumpTicks: 0,
+      dropTicks: 0,
       attackKind: null,
       attackTicks: 0,
       specialTicks: 0,

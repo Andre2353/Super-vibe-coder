@@ -228,6 +228,10 @@ export class InputManager {
     if (direct) {
       return direct;
     }
+    const keyFallback = CODE_MAPPINGS[key];
+    if (keyFallback) {
+      return keyFallback;
+    }
     if (key === ';') {
       return { player: 2, action: 'dodge' };
     }
