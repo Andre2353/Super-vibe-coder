@@ -56,11 +56,15 @@ export function bufferCombatInputs(
     const buf = player.buffer;
 
     if (buf.jumpTicks > 0) buf.jumpTicks -= 1;
+    if (buf.dropTicks > 0) buf.dropTicks -= 1;
     if (buf.attackTicks > 0) buf.attackTicks -= 1;
     if (buf.dodgeTicks > 0) buf.dodgeTicks -= 1;
 
     if (input.jumpPressed) {
       buf.jumpTicks = INPUT_BUFFER_WINDOW_TICKS;
+    }
+    if (input.downPressed) {
+      buf.dropTicks = INPUT_BUFFER_WINDOW_TICKS;
     }
     if (input.heavyAttackPressed) {
       buf.attackKind = 'heavy';
@@ -123,21 +127,27 @@ export function stepPrePhysicsCombatStates(
     }
 
     if (combat.activeAttack) {
-      combat.activeAttack.tickInMove += 1;
-      const def = player.profile.attacks[combat.activeAttack.attackId];
-      const totalTicks = getAttackTotalTicks(def);
-      const inLateRecovery =
-        combat.activeAttack.tickInMove >= def.startupTicks + def.activeTicks + Math.ceil(def.recoveryTicks * 0.5);
-
-      if (combat.activeAttack.tickInMove >= totalTicks || combat.activeAttack.tickInMove > 45) {
+      // Never allow an attack to freeze if hitstun or dodge interrupts it
+      if (combat.hitstunTicks > 0 || combat.dodgeTicksRemaining > 0) {
         combat.activeAttack = null;
-      } else if (inLateRecovery && player.buffer.dodgeTicks > 0 && combat.dodgeCooldownTicks === 0) {
-        // Allow crisp dodge-cancel during late recovery so attacks never feel stuck
-        combat.activeAttack = null;
-        startPlayerDodge(world, player, input);
-        continue;
       } else {
-        continue;
+        combat.activeAttack.tickInMove += 1;
+        const def = player.profile.attacks[combat.activeAttack.attackId];
+        const totalTicks = getAttackTotalTicks(def);
+        const inLateRecovery =
+          combat.activeAttack.tickInMove >=
+          def.startupTicks + def.activeTicks + Math.ceil(def.recoveryTicks * 0.55);
+
+        if (combat.activeAttack.tickInMove >= totalTicks || combat.activeAttack.tickInMove > 45) {
+          combat.activeAttack = null;
+        } else if (inLateRecovery && player.buffer.dodgeTicks > 0 && combat.dodgeCooldownTicks === 0) {
+          // Allow crisp dodge-cancel during late recovery so attacks never feel stuck
+          combat.activeAttack = null;
+          startPlayerDodge(world, player, input);
+          continue;
+        } else {
+          continue;
+        }
       }
     }
 
@@ -350,6 +360,8 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
     target.combat.activeAttack = null;
     target.combat.activeSpecial = null;
+    target.combat.reflectActiveTicks = 0;
+    target.combat.castFlashTicks = 0;
     target.combat.dodgeTicksRemaining = 0;
     target.combat.respawnPlatformTicks = 0;
     target.combat.hurtFlashTicks = 8;

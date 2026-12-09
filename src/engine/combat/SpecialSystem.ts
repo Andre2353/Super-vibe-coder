@@ -1,3 +1,4 @@
+import { COMBAT_BALANCE } from '../../data/balance';
 import { canTeamDamageTeam, findNearestLivingEnemy } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import { createEmptyInputFrame } from '../input/InputManager';
@@ -22,6 +23,8 @@ import { countActiveProjectilesForPlayer, spawnSpecialProjectiles } from './Proj
 
 const SPECIAL_BUFFER_TICKS = 5;
 const EMPTY_INPUT = createEmptyInputFrame();
+export const BLINK_AMBUSH_RANGE = COMBAT_BALANCE.specialMechanics.blinkAmbushRange;
+export const BLINK_INVULN_TICKS = COMBAT_BALANCE.specialMechanics.blinkInvulnTicks;
 
 export function bufferSpecialInputs(
   world: World,
@@ -64,12 +67,25 @@ export function stepPrePhysicsSpecialStates(
     }
 
     if (combat.activeSpecial) {
-      // Never allow special to remain stuck while in hitstun or dodge
+      // Never allow special or reflector to remain stuck while in hitstun or dodge
       if (combat.hitstunTicks > 0 || combat.dodgeTicksRemaining > 0) {
         combat.activeSpecial = null;
+        combat.reflectActiveTicks = 0;
+        combat.castFlashTicks = 0;
       } else {
-        advanceActiveSpecial(world, player);
-        continue;
+        const spec = player.profile.special;
+        const inLateRecovery =
+          combat.activeSpecial.tickInMove >=
+          spec.startupTicks + spec.activeTicks + Math.ceil(spec.recoveryTicks * 0.6);
+        if (inLateRecovery && player.buffer.dodgeTicks > 0 && combat.dodgeCooldownTicks === 0) {
+          // Allow fluid late-recovery dodge-cancel so specials never feel soft-locked
+          combat.activeSpecial = null;
+          combat.reflectActiveTicks = 0;
+          combat.castFlashTicks = 0;
+        } else {
+          advanceActiveSpecial(world, player);
+          continue;
+        }
       }
     }
 
@@ -154,31 +170,36 @@ function advanceActiveSpecial(world: World, player: PlayerRuntime): void {
     executeSpecialPayload(world, player, active.facing, active.aimY);
   }
 
-  // Sustain dash momentum during active frames for dash/shield specials
-  if (
-    (special.behavior === 'dash_attack' || special.behavior === 'shield_dash') &&
-    active.tickInMove >= special.startupTicks &&
-    active.tickInMove < special.startupTicks + special.activeTicks
-  ) {
-    player.physics.velocity.x = active.facing * (special.dashSpeedX ?? 580);
-    if (special.dashSpeedY !== undefined && active.tickInMove === special.startupTicks) {
-      player.physics.velocity.y = special.dashSpeedY;
-      player.physics.grounded = false;
+  // Sustain dash momentum during active frames and apply clean deceleration brake on recovery entry
+  if (special.behavior === 'dash_attack' || special.behavior === 'shield_dash') {
+    const activeEnd = special.startupTicks + special.activeTicks;
+    if (active.tickInMove >= special.startupTicks && active.tickInMove < activeEnd) {
+      player.physics.velocity.x = active.facing * (special.dashSpeedX ?? 540);
+      if (special.dashSpeedY !== undefined && active.tickInMove === special.startupTicks) {
+        player.physics.velocity.y = special.dashSpeedY;
+        player.physics.grounded = false;
+        player.physics.groundedPlatformId = null;
+      }
+    } else if (active.tickInMove === activeEnd) {
+      player.physics.velocity.x *= COMBAT_BALANCE.specialMechanics.dashRecoveryBrake;
     }
   }
 
-  // Leap Slam (Ogro): leap upward first half, then SLAM violently downward!
+  // Leap Slam (Ogro): leap upward first half, then slam downward with grounded landing brake
   if (special.behavior === 'leap_slam') {
     const slamTick = special.startupTicks + Math.floor(special.activeTicks * 0.45);
     if (active.tickInMove === slamTick && !player.physics.grounded) {
-      player.physics.velocity.y = 780;
-      player.physics.velocity.x = active.facing * 140;
+      player.physics.velocity.y = COMBAT_BALANCE.specialMechanics.leapSlamDownSpeed;
+      player.physics.velocity.x = active.facing * 120;
+    } else if (active.tickInMove > slamTick && player.physics.grounded) {
+      player.physics.velocity.x *= COMBAT_BALANCE.specialMechanics.leapSlamGroundBrake;
     }
   }
 
   const totalTicks = special.startupTicks + special.activeTicks + special.recoveryTicks;
   if (active.tickInMove >= totalTicks || active.tickInMove > 48) {
     player.combat.activeSpecial = null;
+    player.combat.reflectActiveTicks = 0;
   }
 }
 
@@ -204,19 +225,19 @@ function executeSpecialPayload(
   }
 
   if (special.behavior === 'blink_strike') {
-    const blink = special.blinkDistance ?? 190;
+    const blink = special.blinkDistance ?? 165;
     const bounds = world.arena.cameraBounds;
     const enemy = findNearestLivingEnemy(world.players, player, world.friendlyFire);
     let targetX = player.physics.position.x + facing * blink;
     let targetY = player.physics.position.y;
 
-    // Ambush lock: if an enemy is within 340px, blink right behind them and face them!
+    // Ambush lock: if an enemy is within BLINK_AMBUSH_RANGE, blink behind them and face them
     if (enemy) {
       const dist = Math.hypot(
         enemy.physics.position.x - player.physics.position.x,
         enemy.physics.position.y - player.physics.position.y
       );
-      if (dist <= 340) {
+      if (dist <= BLINK_AMBUSH_RANGE) {
         const behindDir = enemy.physics.position.x >= player.physics.position.x ? 1 : -1;
         targetX = enemy.physics.position.x + behindDir * 36;
         targetY = enemy.physics.position.y;
@@ -228,12 +249,20 @@ function executeSpecialPayload(
     }
 
     const clampedX = Math.max(bounds.left + 32, Math.min(bounds.right - 32, targetX));
+    const clampedY = Math.max(bounds.top + 48, Math.min(bounds.bottom - 48, targetY));
     player.physics.previousPosition.x = clampedX;
     player.physics.position.x = clampedX;
-    player.physics.previousPosition.y = targetY;
-    player.physics.position.y = targetY;
-    player.physics.velocity.x = player.physics.facing * 200;
-    player.combat.invulnerabilityTicks = Math.max(player.combat.invulnerabilityTicks, 10);
+    player.physics.previousPosition.y = clampedY;
+    player.physics.position.y = clampedY;
+    // Clear grounded flag so PlatformSystem cleanly resolves air/ground state at destination
+    player.physics.grounded = false;
+    player.physics.groundedPlatformId = null;
+    player.physics.velocity.x = player.physics.facing * 170;
+    player.physics.velocity.y = Math.min(player.physics.velocity.y, 0);
+    player.combat.invulnerabilityTicks = Math.max(
+      player.combat.invulnerabilityTicks,
+      BLINK_INVULN_TICKS
+    );
   }
 }
 
@@ -330,6 +359,8 @@ export function resolveMeleeSpecialHits(world: World): void {
       target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
       target.combat.activeAttack = null;
       target.combat.activeSpecial = null;
+      target.combat.reflectActiveTicks = 0;
+      target.combat.castFlashTicks = 0;
       target.combat.dodgeTicksRemaining = 0;
       target.combat.respawnPlatformTicks = 0;
       target.combat.hurtFlashTicks = 8;

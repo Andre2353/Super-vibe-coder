@@ -82,18 +82,65 @@ export function computeProceduralPose(
       const active = player.combat.activeAttack;
       if (active) {
         const def = player.profile.attacks[active.attackId];
+        const heavy = active.attackId === 'ground_heavy' || active.attackId === 'air_heavy';
         if (active.tickInMove < def.startupTicks) {
-          pose.scaleX = 0.93;
-          pose.scaleY = 1.05;
-          pose.offsetX = -active.facing * 4;
+          // Anticipation coil (stronger telegraph on heavy strikes)
+          pose.scaleX = heavy ? 0.88 : 0.92;
+          pose.scaleY = heavy ? 1.09 : 1.05;
+          pose.offsetX = -active.facing * (heavy ? 6 : 4);
+          pose.rotationRad = -active.facing * (heavy ? 0.08 : 0.04);
         } else if (active.tickInMove < def.startupTicks + def.activeTicks) {
-          pose.scaleX = 1.09;
-          pose.scaleY = 0.94;
-          pose.offsetX = active.facing * 6;
-          pose.rotationRad = active.facing * 0.06;
+          // Explosive strike lunge synced to active hitbox frames
+          pose.scaleX = heavy ? 1.13 : 1.09;
+          pose.scaleY = heavy ? 0.91 : 0.94;
+          pose.offsetX = active.facing * (heavy ? 8 : 6);
+          pose.rotationRad = active.facing * (heavy ? 0.09 : 0.06);
         } else {
-          pose.scaleX = 1.02;
-          pose.scaleY = 0.98;
+          // Smooth follow-through easing back toward neutral during recovery
+          const recProgress = Math.min(
+            1,
+            (active.tickInMove - (def.startupTicks + def.activeTicks)) /
+              Math.max(1, def.recoveryTicks)
+          );
+          pose.scaleX = 1 + (1 - recProgress) * 0.04;
+          pose.scaleY = 1 - (1 - recProgress) * 0.04;
+          pose.offsetX = active.facing * (1 - recProgress) * 3;
+        }
+        break;
+      }
+
+      const activeSpec = player.combat.activeSpecial;
+      if (activeSpec) {
+        const spec = player.profile.special;
+        if (activeSpec.tickInMove < spec.startupTicks) {
+          // Clear special startup windup coil so enemies can react
+          pose.scaleX = 0.87;
+          pose.scaleY = 1.1;
+          pose.offsetX = -activeSpec.facing * 6;
+          pose.rotationRad = -activeSpec.facing * 0.07;
+        } else if (activeSpec.tickInMove < spec.startupTicks + spec.activeTicks) {
+          // Active special release / dash / slam posture
+          if (spec.behavior === 'leap_slam') {
+            const slamming = player.physics.velocity.y > 180;
+            pose.scaleX = slamming ? 0.92 : 1.08;
+            pose.scaleY = slamming ? 1.12 : 0.92;
+            pose.rotationRad = activeSpec.facing * (slamming ? 0.14 : -0.06);
+          } else {
+            pose.scaleX = 1.13;
+            pose.scaleY = 0.9;
+            pose.offsetX = activeSpec.facing * 8;
+            pose.rotationRad = activeSpec.facing * 0.09;
+          }
+        } else {
+          // Readable recovery settle
+          const recProgress = Math.min(
+            1,
+            (activeSpec.tickInMove - (spec.startupTicks + spec.activeTicks)) /
+              Math.max(1, spec.recoveryTicks)
+          );
+          pose.scaleX = 1 + (1 - recProgress) * 0.05;
+          pose.scaleY = 1 - (1 - recProgress) * 0.05;
+          pose.offsetX = activeSpec.facing * (1 - recProgress) * 4;
         }
       }
       break;

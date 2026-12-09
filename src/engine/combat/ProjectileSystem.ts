@@ -169,7 +169,7 @@ export function spawnSpecialProjectiles(
   return true;
 }
 
-function resolveZoneSpawnPosition(
+export function resolveZoneSpawnPosition(
   world: World,
   player: PlayerRuntime,
   facing: -1 | 1,
@@ -363,6 +363,8 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
       target.combat.activeAttack = null;
       target.combat.activeSpecial = null;
+      target.combat.reflectActiveTicks = 0;
+      target.combat.castFlashTicks = 0;
       target.combat.dodgeTicksRemaining = 0;
       target.combat.respawnPlatformTicks = 0;
       target.combat.hurtFlashTicks = 8;

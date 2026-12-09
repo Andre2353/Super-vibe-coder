@@ -84,9 +84,10 @@ export class SpriteRenderer {
     const anchorPxX = drawW * entry.anchor.x;
     const anchorPxY = drawH * entry.anchor.y;
 
-    const activeFacing = player.combat.activeAttack
-      ? player.combat.activeAttack.facing
-      : player.physics.facing;
+    const activeFacing =
+      player.combat.activeAttack?.facing ??
+      player.combat.activeSpecial?.facing ??
+      player.physics.facing;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
