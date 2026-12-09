@@ -285,12 +285,16 @@ function removeBackgroundAndAntiFringe(cellRgba, width, height) {
 
   const isExteriorBgPixel = (pixelIndex) => {
     const off = pixelIndex * 4;
-    const { luma, chroma } = computeLumaAndChroma(
-      cellRgba[off],
-      cellRgba[off + 1],
-      cellRgba[off + 2]
+    const r = cellRgba[off];
+    const g = cellRgba[off + 1];
+    const b = cellRgba[off + 2];
+    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const { luma, chroma } = computeLumaAndChroma(r, g, b);
+    // Strict paper background + faint JPEG glow-bleed on white paper
+    return (
+      (luma >= 210 && chroma <= 28) ||
+      (luma >= 232 && chroma <= 38 && minC >= 200)
     );
-    return luma >= 214 && chroma <= 26;
   };
 
   const enqueueIfBg = (x, y) => {
@@ -332,11 +336,12 @@ function removeBackgroundAndAntiFringe(cellRgba, width, height) {
     }
   }
 
-  // Remove enclosed pure-white JPEG paper pockets trapped inside bow strings, limbs, and weapons
+  // Remove enclosed white/tinted JPEG paper pockets trapped inside weapons, limbs, hair loops, and auras
   removeEnclosedPaperPockets(out, width, height);
 
-  // Two-pass surgical border halo decontamination (removes JPEG white/gray fringe completely)
-  for (let pass = 0; pass < 2; pass++) {
+  // Three-pass surgical border halo decontamination (removes JPEG white/gray/glow-paper fringe completely
+  // while preserving saturated luminous VFX cores such as Mago's orb and Monge's golden chi blast)
+  for (let pass = 0; pass < 3; pass++) {
     const toClear = [];
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -352,10 +357,16 @@ function removeBackgroundAndAntiFringe(cellRgba, width, height) {
         if (!touchesTransparent) continue;
 
         const off = idx * 4;
-        const { luma, chroma } = computeLumaAndChroma(out[off], out[off + 1], out[off + 2]);
-        const lumaThreshold = pass === 0 ? 186 : 204;
-        const chromaThreshold = pass === 0 ? 34 : 28;
-        if (luma >= lumaThreshold && chroma <= chromaThreshold) {
+        const r = out[off];
+        const g = out[off + 1];
+        const b = out[off + 2];
+        const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        const { luma, chroma } = computeLumaAndChroma(r, g, b);
+        const lumaThreshold = pass === 0 ? 184 : pass === 1 ? 200 : 216;
+        const chromaThreshold = pass === 0 ? 34 : pass === 1 ? 30 : 26;
+        const isNeutralFringe = luma >= lumaThreshold && chroma <= chromaThreshold;
+        const isTintedPaperHalo = pass < 2 && luma >= 220 && chroma <= 44 && minC >= 186;
+        if (isNeutralFringe || isTintedPaperHalo) {
           toClear.push(idx);
         }
       }
@@ -371,21 +382,43 @@ function removeBackgroundAndAntiFringe(cellRgba, width, height) {
   return out;
 }
 
+/**
+ * Finds and clears trapped white JPEG paper holes enclosed by weapons, limbs,
+ * hair loops, trident prongs, or auras using seed-and-grow hysteresis.
+ * Preserves interior character whites (beards, eyes, armor highlights) and
+ * glowing magical cores (Mago's cyan orb, Monge's golden chi blast) via a
+ * surrounding border luminosity/saturation guard.
+ */
 function removeEnclosedPaperPockets(rgba, width, height) {
   const total = width * height;
   const seen = new Uint8Array(total);
   const queue = new Int32Array(total);
   const component = [];
 
-  const isPurePaperWhite = (idx) => {
+  const isPaperSeed = (idx) => {
     const off = idx * 4;
     if (rgba[off + 3] === 0) return false;
-    const { luma, chroma } = computeLumaAndChroma(rgba[off], rgba[off + 1], rgba[off + 2]);
-    return luma >= 238 && chroma <= 12;
+    const r = rgba[off];
+    const g = rgba[off + 1];
+    const b = rgba[off + 2];
+    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const { luma, chroma } = computeLumaAndChroma(r, g, b);
+    return luma >= 236 && chroma <= 26 && minC >= 212;
+  };
+
+  const isPaperGrow = (idx) => {
+    const off = idx * 4;
+    if (rgba[off + 3] === 0) return false;
+    const r = rgba[off];
+    const g = rgba[off + 1];
+    const b = rgba[off + 2];
+    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const { luma, chroma } = computeLumaAndChroma(r, g, b);
+    return luma >= 210 && chroma <= 30 && minC >= 186;
   };
 
   for (let start = 0; start < total; start++) {
-    if (seen[start] || !isPurePaperWhite(start)) continue;
+    if (seen[start] || !isPaperSeed(start)) continue;
     let head = 0;
     let tail = 0;
     component.length = 0;
@@ -398,29 +431,81 @@ function removeEnclosedPaperPockets(rgba, width, height) {
       const x = idx % width;
       const y = (idx - x) / width;
 
-      if (x > 0 && !seen[idx - 1] && isPurePaperWhite(idx - 1)) {
+      if (x > 0 && !seen[idx - 1] && isPaperGrow(idx - 1)) {
         seen[idx - 1] = 1;
         queue[tail++] = idx - 1;
       }
-      if (x + 1 < width && !seen[idx + 1] && isPurePaperWhite(idx + 1)) {
+      if (x + 1 < width && !seen[idx + 1] && isPaperGrow(idx + 1)) {
         seen[idx + 1] = 1;
         queue[tail++] = idx + 1;
       }
-      if (y > 0 && !seen[idx - width] && isPurePaperWhite(idx - width)) {
+      if (y > 0 && !seen[idx - width] && isPaperGrow(idx - width)) {
         seen[idx - width] = 1;
         queue[tail++] = idx - width;
       }
-      if (y + 1 < height && !seen[idx + width] && isPurePaperWhite(idx + width)) {
+      if (y + 1 < height && !seen[idx + width] && isPaperGrow(idx + width)) {
         seen[idx + width] = 1;
         queue[tail++] = idx + width;
       }
     }
 
-    // Clear contiguous trapped white background holes (>= 8px); small bright specular highlights stay intact
-    if (component.length >= 8) {
-      for (const idx of component) {
-        rgba[idx * 4 + 3] = 0;
+    // Preserve tiny 1-2px specular eye highlights
+    if (component.length < 3) continue;
+
+    // Inspect surrounding opaque border pixels to protect interior whites (beards, armor highlights,
+    // eyes) and luminous magic cores (Mago's cyan orb, Monge's golden chi blast)
+    const compSet = new Set(component);
+    let borderCount = 0;
+    let darkBorderCount = 0;
+    let borderLumaSum = 0;
+    let borderChromaSum = 0;
+    for (const idx of component) {
+      const x = idx % width;
+      const y = (idx - x) / width;
+      const neighbors = [];
+      if (x > 0) neighbors.push(idx - 1);
+      if (x + 1 < width) neighbors.push(idx + 1);
+      if (y > 0) neighbors.push(idx - width);
+      if (y + 1 < height) neighbors.push(idx + width);
+
+      for (const n of neighbors) {
+        if (compSet.has(n) || rgba[n * 4 + 3] === 0) continue;
+        const noff = n * 4;
+        const { luma, chroma } = computeLumaAndChroma(rgba[noff], rgba[noff + 1], rgba[noff + 2]);
+        borderLumaSum += luma;
+        borderChromaSum += chroma;
+        if (luma <= 135) {
+          darkBorderCount++;
+        }
+        borderCount++;
       }
+    }
+
+    const avgBorderLuma = borderCount > 0 ? borderLumaSum / borderCount : 0;
+    const avgBorderChroma = borderCount > 0 ? borderChromaSum / borderCount : 0;
+    const darkBorderRatio = borderCount > 0 ? darkBorderCount / borderCount : 0;
+    let purePaperCount = 0;
+    for (const idx of component) {
+      const off = idx * 4;
+      const { luma, chroma } = computeLumaAndChroma(rgba[off], rgba[off + 1], rgba[off + 2]);
+      if (luma >= 245 && chroma <= 14) {
+        purePaperCount++;
+      }
+    }
+
+    // Protect glowing colorful magic cores (Mago's cyan orb, Monge's golden chi blast)
+    const isGlowingMagicCore = avgBorderLuma >= 142 && avgBorderChroma >= 24;
+    if (isGlowingMagicCore) continue;
+
+    // Large pure-white paper holes (bowstring loops, hair loops, wide limb gaps) always clear;
+    // smaller pockets (3..5 pure-paper px) require dark surrounding outlines so interior whites
+    // like Mago's beard and Paladino's silver armor highlights stay 100% intact.
+    const isLargePurePaperHole = purePaperCount >= 6;
+    const isDarkFramedSmallHole = avgBorderLuma < 152 && darkBorderRatio >= 0.25;
+    if (!isLargePurePaperHole && !isDarkFramedSmallHole) continue;
+
+    for (const idx of component) {
+      rgba[idx * 4 + 3] = 0;
     }
   }
 }
@@ -547,7 +632,87 @@ function extractSubBuffer(rgba, srcWidth, left, top, width, height) {
   return buf;
 }
 
-async function normalizePoseToFrame(croppedRgba, bboxW, bboxH) {
+/**
+ * Estimates the fighter's core body/feet horizontal spine X inside the cropped pose
+ * so wide ATTACK poses (arrows, orbs, tridents, staves, chi blasts) keep their feet
+ * aligned with IDLE/RUN instead of jumping backward on attack startup.
+ */
+function estimateBodyPivotX(rgba, width, height) {
+  const total = width * height;
+  const seen = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let largestComp = [];
+
+  for (let start = 0; start < total; start++) {
+    if (seen[start] || rgba[start * 4 + 3] <= 20) continue;
+    let head = 0;
+    let tail = 0;
+    const comp = [];
+    seen[start] = 1;
+    queue[tail++] = start;
+
+    while (head < tail) {
+      const idx = queue[head++];
+      comp.push(idx);
+      const x = idx % width;
+      const y = (idx - x) / width;
+      if (x > 0 && !seen[idx - 1] && rgba[(idx - 1) * 4 + 3] > 20) {
+        seen[idx - 1] = 1;
+        queue[tail++] = idx - 1;
+      }
+      if (x + 1 < width && !seen[idx + 1] && rgba[(idx + 1) * 4 + 3] > 20) {
+        seen[idx + 1] = 1;
+        queue[tail++] = idx + 1;
+      }
+      if (y > 0 && !seen[idx - width] && rgba[(idx - width) * 4 + 3] > 20) {
+        seen[idx - width] = 1;
+        queue[tail++] = idx - width;
+      }
+      if (y + 1 < height && !seen[idx + width] && rgba[(idx + width) * 4 + 3] > 20) {
+        seen[idx + width] = 1;
+        queue[tail++] = idx + width;
+      }
+    }
+
+    if (comp.length > largestComp.length) {
+      largestComp = comp;
+    }
+  }
+
+  if (largestComp.length === 0) {
+    return width * 0.5;
+  }
+
+  const colWeights = new Float64Array(width);
+  for (const idx of largestComp) {
+    const x = idx % width;
+    const y = (idx - x) / width;
+    // Weight torso & legs more strongly than raised weapons/wings
+    const yRatio = y / Math.max(1, height - 1);
+    const weight = yRatio >= 0.45 ? 1.6 : 0.9;
+    colWeights[x] += weight;
+  }
+
+  // Sliding body-width window finds the densest torso+feet spine column
+  const winHalf = Math.min(12, Math.max(4, Math.floor(width * 0.2)));
+  let bestX = Math.floor(width * 0.5);
+  let bestScore = -1;
+  for (let x = 0; x < width; x++) {
+    let score = 0;
+    const xMin = Math.max(0, x - winHalf);
+    const xMax = Math.min(width - 1, x + winHalf);
+    for (let k = xMin; k <= xMax; k++) {
+      score += colWeights[k];
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestX = x;
+    }
+  }
+  return bestX;
+}
+
+async function normalizePoseToFrame(croppedRgba, bboxW, bboxH, alignToBodyPivot = false) {
   const maxW = FRAME_SIZE - PADDING_X * 2;
   const maxH = FRAME_SIZE - PADDING_TOP - PADDING_BOTTOM;
   // Preserve 1:1 native pixel scale across all poses so wide ATTACK animations
@@ -567,7 +732,14 @@ async function normalizePoseToFrame(croppedRgba, bboxW, bboxH) {
     .toBuffer();
 
   const frame = Buffer.alloc(FRAME_SIZE * FRAME_SIZE * 4, 0);
-  const offsetX = Math.floor((FRAME_SIZE - scaledW) / 2);
+  let offsetX = Math.floor((FRAME_SIZE - scaledW) / 2);
+  if (alignToBodyPivot) {
+    const pivotX = estimateBodyPivotX(resized, scaledW, scaledH);
+    const desiredOffsetX = Math.round(FRAME_SIZE * 0.5 - pivotX);
+    const minX = PADDING_X;
+    const maxX = FRAME_SIZE - PADDING_X - scaledW;
+    offsetX = Math.max(minX, Math.min(maxX, desiredOffsetX));
+  }
   const offsetY = FRAME_SIZE - PADDING_BOTTOM - scaledH;
 
   for (let y = 0; y < scaledH; y++) {
@@ -713,7 +885,8 @@ async function main() {
         idleCropData = { cropped, width: bbox.width, height: bbox.height };
       }
 
-      const { frame } = await normalizePoseToFrame(cropped, bbox.width, bbox.height);
+      const alignBodyPivot = stateName === 'ATTACK' || stateName === 'IDLE' || stateName === 'RUN';
+      const { frame } = await normalizePoseToFrame(cropped, bbox.width, bbox.height, alignBodyPivot);
 
       // Blit frame into spritesheet
       const dstXBase = stateIdx * FRAME_SIZE;
