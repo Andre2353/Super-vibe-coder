@@ -1,3 +1,4 @@
+import { getFighterVisualModel } from '../../data/fighters/visualModels';
 import manifestJson from '../../data/sprites-manifest.json';
 import type { FighterSpriteEntry, SpritesManifest } from '../../types/manifest';
 import { computeProceduralPose } from '../effects/AnimationController';
@@ -8,7 +9,8 @@ const manifest = manifestJson as SpritesManifest;
 
 /**
  * Loads fighter spritesheets once from `sprites-manifest.json` and renders
- * pixel-crisp posed keyframes (`imageSmoothingEnabled = false`) aligned to feet anchors.
+ * pixel-crisp posed keyframes (`imageSmoothingEnabled = false`) aligned to feet anchors,
+ * plus dash afterimages, special_windup telegraph glow, and weapon smear arcs.
  */
 export class SpriteRenderer {
   private readonly entries = new Map<string, FighterSpriteEntry>();
@@ -16,7 +18,7 @@ export class SpriteRenderer {
   private readonly tintCanvas: HTMLCanvasElement | null;
   private readonly tintCtx: CanvasRenderingContext2D | null;
 
-  constructor() {
+  public constructor() {
     for (const entry of manifest.fighters) {
       this.entries.set(entry.id, entry);
     }
@@ -62,7 +64,6 @@ export class SpriteRenderer {
     void isDuplicateCharacter;
 
     if (!entry || !img || !img.complete || img.naturalWidth === 0) {
-      // Fallback silhouette while image finishes initial decode
       ctx.save();
       ctx.globalAlpha = pose.alpha;
       ctx.fillStyle = player.profile.accentColor;
@@ -79,15 +80,54 @@ export class SpriteRenderer {
     }
 
     const stateFrame = entry.states[player.animationState] ?? entry.states.IDLE;
+    const visualModel = getFighterVisualModel(player.characterId);
+    const feetAnchor = visualModel?.feetAnchor ?? entry.anchor;
+    const weaponPivot = visualModel?.weaponPivot ?? { x: 0.65, y: 0.5 };
     const drawW = entry.frameWidth * player.profile.spriteScale;
     const drawH = entry.frameHeight * player.profile.spriteScale;
-    const anchorPxX = drawW * entry.anchor.x;
-    const anchorPxY = drawH * entry.anchor.y;
+    const anchorPxX = drawW * feetAnchor.x;
+    const anchorPxY = drawH * feetAnchor.y;
 
     const activeFacing = player.combat.activeAttack
       ? player.combat.activeAttack.facing
-      : player.physics.facing;
+      : player.combat.activeSpecial
+        ? player.combat.activeSpecial.facing
+        : player.physics.facing;
 
+    // 1. Afterimages for dash_start, dash_pivot, dodge, air_dodge, fast_fall, tumble & Samurai Iai
+    if (pose.afterimageCount > 0) {
+      const vx = player.physics.velocity.x;
+      const vy = player.physics.velocity.y;
+      const trailNorm = Math.hypot(vx, vy) || 1;
+      const stepX = Math.max(-14, Math.min(14, (-vx / trailNorm) * 10));
+      const stepY = Math.max(-10, Math.min(10, (-vy / trailNorm) * 8));
+
+      for (let g = pose.afterimageCount; g >= 1; g--) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalAlpha = Math.max(0.12, 0.34 - g * 0.08);
+        ctx.translate(
+          Math.round(interpolatedFeet.x + pose.offsetX + stepX * g),
+          Math.round(interpolatedFeet.y + pose.offsetY + stepY * g)
+        );
+        ctx.rotate(pose.rotationRad);
+        ctx.scale(activeFacing * pose.scaleX, pose.scaleY);
+        ctx.drawImage(
+          img,
+          stateFrame.x,
+          stateFrame.y,
+          stateFrame.width,
+          stateFrame.height,
+          Math.round(-anchorPxX),
+          Math.round(-anchorPxY),
+          Math.round(drawW),
+          Math.round(drawH)
+        );
+        ctx.restore();
+      }
+    }
+
+    // 2. Primary fighter sprite
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = pose.alpha;
@@ -144,6 +184,30 @@ export class SpriteRenderer {
       );
     }
 
+    const pivotX = Math.round(drawW * weaponPivot.x - anchorPxX);
+    const pivotY = Math.round(drawH * weaponPivot.y - anchorPxY);
+
+    // 3. Special windup telegraph glow anchored to weaponPivot
+    if (pose.telegraphGlow) {
+      const pulseR = 10 + (worldTick % 4) * 3;
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = player.profile.accentColor;
+      ctx.fillRect(pivotX - pulseR, pivotY - pulseR, pulseR * 2, pulseR * 2);
+      ctx.fillStyle = '#ffffff';
+      const inner = Math.max(4, Math.round(pulseR * 0.45));
+      ctx.fillRect(pivotX - inner, pivotY - inner, inner * 2, inner * 2);
+    }
+
+    // 4. Crisp weapon smear arc anchored to weaponPivot during active attack frames
+    if (pose.smearArc) {
+      ctx.globalAlpha = 0.68;
+      ctx.fillStyle = player.profile.accentColor;
+      ctx.fillRect(pivotX, pivotY - 18, 22, 6);
+      ctx.fillRect(pivotX + 14, pivotY - 12, 16, 20);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(pivotX + 16, pivotY - 10, 6, 14);
+    }
+
     ctx.restore();
     this.renderPlayerBadge(ctx, player, interpolatedFeet);
   }
@@ -161,7 +225,6 @@ export class SpriteRenderer {
         ? `C${player.id}`
         : `P${player.humanSlot ?? player.id}`;
 
-    // Stepped pixel-art downward pointer triangle with 1px dark outline
     ctx.save();
     ctx.fillStyle = '#120e1a';
     ctx.fillRect(cx - 10, tipY - 12, 20, 4);
@@ -175,7 +238,6 @@ export class SpriteRenderer {
     ctx.fillRect(cx - 4, tipY - 6, 8, 2);
     ctx.fillRect(cx - 2, tipY - 4, 4, 2);
 
-    // Crisp 3x5 bitmap pixel font above pointer (2 world units = 1 internal buffer px)
     drawBitmapPixelText(ctx, label, cx, tipY - 26, badgeColor, '#120e1a', 2);
     ctx.restore();
   }

@@ -10,10 +10,31 @@ import {
   calculateLaunchVector,
 } from '../physics/KnockbackSystem';
 
-describe('Combat, Official Knockback Formula, DI, Hitstop & Dodge (19.4)', () => {
-  it('implements the exact official knockback speed and angle formulas', () => {
-    const speed = calculateLaunchSpeed(350, 100, 6.2, 1.0);
-    expect(speed).toBeCloseTo(((350 + 100 * 6.2) / 1.0) * 1.15, 6);
+describe('Combat, Non-Linear Knockback Formula, DI, Hitstop & Dodge (19.4)', () => {
+  it('implements the non-linear competitive knockback curve and launch angle formulas', () => {
+    const baseKB = 350;
+    const targetDamage = 100;
+    const kbScaling = 6.2;
+    const mediumWeight = 1.0;
+    const moveDamage = 16;
+
+    // weightFactor = 200 / (100 + 100) = 1.0
+    // damageFactor = 100 * (1 + 16 / 20) = 180
+    // speed = 350 + 6.2 * 1.0 * 180 * 0.85
+    const expectedMedium =
+      baseKB + kbScaling * (200 / (mediumWeight * 100 + 100)) * (targetDamage * (1 + moveDamage / 20)) * 0.85;
+    const speedMedium = calculateLaunchSpeed(baseKB, targetDamage, kbScaling, mediumWeight, moveDamage);
+    expect(speedMedium).toBeCloseTo(expectedMedium, 5);
+
+    // Lighter fighters (Assassino 0.82) fly noticeably further than heavies (Ogro 1.32)
+    const speedLight = calculateLaunchSpeed(baseKB, targetDamage, kbScaling, 0.82, moveDamage);
+    const speedHeavy = calculateLaunchSpeed(baseKB, targetDamage, kbScaling, 1.32, moveDamage);
+    expect(speedLight).toBeGreaterThan(speedMedium);
+    expect(speedMedium).toBeGreaterThan(speedHeavy);
+
+    // Heavier incoming move damage scales knockback non-linearly higher than light jabs
+    const speedJab = calculateLaunchSpeed(baseKB, targetDamage, kbScaling, mediumWeight, 5);
+    expect(speedMedium).toBeGreaterThan(speedJab);
 
     const vecRight = calculateLaunchVector(100, 45, 1);
     const vecLeft = calculateLaunchVector(100, 45, -1);

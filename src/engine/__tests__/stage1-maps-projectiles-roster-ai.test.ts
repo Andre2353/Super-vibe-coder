@@ -48,7 +48,7 @@ describe('Stage 1 — 4 Maps, Ranged Projectiles, 16-Fighter Roster & CPU AI', (
 
     const world = new World({
       arenaId: 'ponte_do_abismo',
-      p1CharacterId: 'bruxo',
+      p1CharacterId: 'ladino',
       p2CharacterId: 'barbaro',
     });
     const p2 = world.players[1];

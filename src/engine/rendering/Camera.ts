@@ -132,8 +132,12 @@ export class Camera {
   }
 
   public applyTransform(ctx: CanvasRenderingContext2D): void {
-    const tx = Math.round(this.viewportWidth * 0.5 - this.x * this.zoom + this.offsetX);
-    const ty = Math.round(this.viewportHeight * 0.5 - this.y * this.zoom + this.offsetY);
-    ctx.setTransform(this.zoom, 0, 0, this.zoom, tx, ty);
+    const dpr =
+      typeof window !== 'undefined'
+        ? Math.min(window.devicePixelRatio || 1, 2)
+        : 1;
+    const tx = Math.round((this.viewportWidth * 0.5 - this.x * this.zoom + this.offsetX) * dpr);
+    const ty = Math.round((this.viewportHeight * 0.5 - this.y * this.zoom + this.offsetY) * dpr);
+    ctx.setTransform(this.zoom * dpr, 0, 0, this.zoom * dpr, tx, ty);
   }
 }

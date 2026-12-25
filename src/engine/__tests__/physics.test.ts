@@ -42,17 +42,17 @@ describe('Physics & Semisolid Platform System (19.2)', () => {
     expect(p1.physics.jumpsRemaining).toBe(p1.profile.maxJumps);
   });
 
-  it('supports double jump for standard fighters and triple jump for Demonio', () => {
+  it('supports double jump for standard fighters and triple jump for Valkyrie', () => {
     const world = new World({
       arenaId: 'ponte_do_abismo',
       p1CharacterId: 'elfo',
-      p2CharacterId: 'demonio',
+      p2CharacterId: 'valkyrie',
     });
     const elfo = world.players[0];
-    const demonio = world.players[1];
+    const valkyrie = world.players[1];
 
     expect(elfo.profile.maxJumps).toBe(2);
-    expect(demonio.profile.maxJumps).toBe(3);
+    expect(valkyrie.profile.maxJumps).toBe(3);
 
     const pressJump = () => {
       const f = createEmptyInputFrame();
@@ -64,7 +64,7 @@ describe('Physics & Semisolid Platform System (19.2)', () => {
     // Jump 1 (Ground)
     stepWorldTick(world, [pressJump(), pressJump()]);
     expect(elfo.physics.jumpsRemaining).toBe(1);
-    expect(demonio.physics.jumpsRemaining).toBe(2);
+    expect(valkyrie.physics.jumpsRemaining).toBe(2);
 
     // Advance 8 ticks in midair
     for (let i = 0; i < 8; i++) {
@@ -74,18 +74,18 @@ describe('Physics & Semisolid Platform System (19.2)', () => {
     // Jump 2 (Air)
     stepWorldTick(world, [pressJump(), pressJump()]);
     expect(elfo.physics.jumpsRemaining).toBe(0);
-    expect(demonio.physics.jumpsRemaining).toBe(1);
+    expect(valkyrie.physics.jumpsRemaining).toBe(1);
 
     for (let i = 0; i < 8; i++) {
       stepWorldTick(world, [createEmptyInputFrame(), createEmptyInputFrame()]);
     }
 
-    // Jump 3 (Air): Elfo cannot jump again, Demonio executes 3rd jump!
+    // Jump 3 (Air): Elfo cannot jump again, Valkyrie executes 3rd jump!
     const elfoVyBefore = elfo.physics.velocity.y;
     stepWorldTick(world, [pressJump(), pressJump()]);
     expect(elfo.physics.velocity.y).toBeGreaterThan(elfoVyBefore); // Gravity kept pulling Elfo down
-    expect(demonio.physics.velocity.y).toBeCloseTo(demonio.profile.doubleJumpVelocity, 1);
-    expect(demonio.physics.jumpsRemaining).toBe(0);
+    expect(valkyrie.physics.velocity.y).toBeCloseTo(valkyrie.profile.doubleJumpVelocity, 1);
+    expect(valkyrie.physics.jumpsRemaining).toBe(0);
   });
 
   it('passes upward through semisolid platforms, lands from above, and drops through on Down+Jump', () => {

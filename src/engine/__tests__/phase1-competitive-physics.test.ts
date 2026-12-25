@@ -273,14 +273,16 @@ describe('Phase 1 Competitive Engine — FixedTimestepLoop, Swept TOI, Ledge Tru
     expect(globalObserved).toBe(HITSTOP_CONFIG.GLOBAL_HEAVY_KO_HITSTOP_TICKS);
   });
 
-  it('verifies Samurai indirect mobility advantage (lower paper run speed, coupled micro-momentum & early on-hit cancel)', () => {
+  it('verifies Samurai is the fastest fighter overall (ground/air speed, coupled micro-momentum & early on-hit cancel)', () => {
     const samurai = getFighterProfile('samurai');
     const assassino = getFighterProfile('assassino');
     const elfo = getFighterProfile('elfo');
 
-    // Samurai does NOT have the highest raw paper groundSpeed
-    expect(samurai.groundSpeed).toBeLessThan(assassino.groundSpeed);
-    expect(samurai.groundSpeed).toBeLessThan(elfo.groundSpeed);
+    // Samurai strictly leads raw groundSpeed and airSpeed
+    expect(samurai.groundSpeed).toBeGreaterThan(assassino.groundSpeed);
+    expect(samurai.groundSpeed).toBeGreaterThan(elfo.groundSpeed);
+    expect(samurai.airSpeed).toBeGreaterThan(assassino.airSpeed);
+    expect(samurai.airSpeed).toBeGreaterThan(elfo.airSpeed);
 
     // Standing ground_light imparts forward micro-momentum displacement on Samurai (unlike Monge/Mago)
     const runStandingSlashDisplacement = (charId: string): number => {

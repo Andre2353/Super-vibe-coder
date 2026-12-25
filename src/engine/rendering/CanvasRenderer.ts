@@ -1,3 +1,4 @@
+import { SIMULATION_CONFIG } from '../config/PhysicsConfig';
 import type { World } from '../core/World';
 import type { ParticleSystem } from '../effects/ParticleSystem';
 import { getRespawnPlatformForPlayer } from '../physics/PlatformSystem';
@@ -30,11 +31,16 @@ export class CanvasRenderer {
   private readonly bufferCanvas: HTMLCanvasElement;
   private readonly bufferCtx: CanvasRenderingContext2D;
   private readonly atlas: PixelArtAtlas;
+  private effectiveDpr = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.canvas.width = CANVAS_WIDTH;
-    this.canvas.height = CANVAS_HEIGHT;
+    this.effectiveDpr =
+      typeof window !== 'undefined'
+        ? Math.min(window.devicePixelRatio || 1, SIMULATION_CONFIG.MAX_RENDER_DPR)
+        : 1;
+    this.canvas.width = Math.round(CANVAS_WIDTH * this.effectiveDpr);
+    this.canvas.height = Math.round(CANVAS_HEIGHT * this.effectiveDpr);
 
     const context = this.canvas.getContext('2d', { alpha: false });
     if (!context) {
@@ -140,9 +146,9 @@ export class CanvasRenderer {
     renderProjectilesAndSpecialVfx(bctx, world, alpha);
     particles.renderLayer(bctx, 'fg');
 
-    // 3. Exact 2x nearest-neighbor blit from 640x360 buffer to 1280x720 visible canvas
+    // 3. Crisp nearest-neighbor blit from 640x360 buffer to DPR-clamped visible canvas
     const ctx = this.ctx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(this.effectiveDpr, 0, 0, this.effectiveDpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(
       this.bufferCanvas,
@@ -156,7 +162,7 @@ export class CanvasRenderer {
       CANVAS_HEIGHT
     );
 
-    // 4. Optional F3 debug overlay on full-res canvas for crisp telemetry readability
+    // 4. Optional F3 debug overlay on DPR-clamped canvas for crisp telemetry readability
     if (debugEnabled) {
       camera.applyTransform(ctx);
       debugRenderer.renderWorldDebug(ctx, world);

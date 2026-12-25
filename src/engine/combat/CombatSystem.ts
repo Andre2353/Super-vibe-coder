@@ -29,6 +29,12 @@ import {
 } from './HitboxSystem';
 import { evaluatePlayerHurtbox } from './HurtboxSystem';
 import {
+  computePassiveIncomingModifiers,
+  computePassiveOutgoingModifiers,
+  onPassiveDodgeStarted,
+  onPassiveHitConfirmed,
+} from './PassiveSystem';
+import {
   RESPAWN_INVULNERABILITY_TICKS,
   RESPAWN_PLATFORM_DURATION_TICKS,
   resolveBlastZonesAndMatchOutcome,
@@ -115,6 +121,9 @@ export function stepPrePhysicsCombatStates(
     if (combat.dodgeCooldownTicks > 0) {
       combat.dodgeCooldownTicks -= 1;
     }
+    if (combat.landingLagTicks > 0) {
+      combat.landingLagTicks -= 1;
+    }
 
     if (combat.hitstunTicks > 0) {
       combat.hitstunTicks -= 1;
@@ -195,6 +204,7 @@ export function stepPrePhysicsCombatStates(
 
     if (
       combat.hitstunTicks > 0 ||
+      combat.landingLagTicks > 0 ||
       combat.activeSpecial !== null ||
       player.physics.grabbedLedgeId !== null ||
       player.physics.ledgeTrumpStunTicks > 0
@@ -262,6 +272,7 @@ function startPlayerDodge(
   }
 
   player.buffer.dodgeTicks = 0;
+  onPassiveDodgeStarted(player);
   world.emitEvent({
     type: 'dodge',
     tick: world.tick,
@@ -396,41 +407,66 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
       attacker.combat.activeAttack.hitConfirmed = true;
     }
 
-    const newDamage = applyPercentageDamage(target.combat.damage, hitbox.attack.damage);
+    const outgoing = computePassiveOutgoingModifiers(attacker, target);
+    const incoming = computePassiveIncomingModifiers(
+      target,
+      hitbox.attack.damage,
+      target.physics.grounded
+    );
+    const effectiveDamage = Math.max(
+      1,
+      Math.round(hitbox.attack.damage * outgoing.damageMultiplier * incoming.damageMultiplier)
+    );
+    const newDamage = applyPercentageDamage(target.combat.damage, effectiveDamage);
     target.combat.damage = newDamage;
     target.lastHitById = attacker.id;
-    attacker.stats.damageDealt += hitbox.attack.damage;
+    attacker.stats.damageDealt += effectiveDamage;
 
-    const launchSpeed = calculateLaunchSpeed(
-      hitbox.attack.baseKB,
-      newDamage,
-      hitbox.attack.kbScaling,
-      target.profile.weight
-    );
-    const launchVector = calculateLaunchVector(
+    const launchSpeed =
+      calculateLaunchSpeed(
+        hitbox.attack.baseKB,
+        newDamage,
+        hitbox.attack.kbScaling,
+        target.profile.weight,
+        effectiveDamage
+      ) *
+      outgoing.kbMultiplier *
+      incoming.kbMultiplier;
+    const rawLaunchVector = calculateLaunchVector(
       launchSpeed,
       hitbox.attack.launchAngle,
       hitbox.facing
     );
-    const hitstunTicks = calculateHitstunTicks(launchSpeed);
+    const launchVector = {
+      x: rawLaunchVector.x * incoming.horizontalKbMultiplier,
+      y: rawLaunchVector.y,
+    };
+    const hitstunTicks = incoming.ignoreHitstun
+      ? 0
+      : Math.max(1, Math.round(calculateHitstunTicks(launchSpeed) * incoming.hitstunMultiplier));
 
-    target.physics.velocity.x = launchVector.x;
-    target.physics.velocity.y = launchVector.y;
-    target.physics.grounded = false;
-    target.physics.groundedPlatformId = null;
-    target.physics.grabbedLedgeId = null;
-    target.physics.wallSliding = false;
-    target.physics.fastFalling = false;
+    if (!incoming.ignoreHitstun) {
+      target.physics.velocity.x = launchVector.x;
+      target.physics.velocity.y = launchVector.y;
+      target.physics.grounded = false;
+      target.physics.groundedPlatformId = null;
+      target.physics.grabbedLedgeId = null;
+      target.physics.wallSliding = false;
+      target.physics.fastFalling = false;
 
-    target.combat.lastLaunchVector = launchVector;
-    target.combat.hitstunTicks = hitstunTicks;
-    target.combat.totalHitstunTicks = hitstunTicks;
-    target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
-    target.combat.activeAttack = null;
-    target.combat.activeSpecial = null;
-    target.combat.dodgeTicksRemaining = 0;
+      target.combat.lastLaunchVector = launchVector;
+      target.combat.hitstunTicks = hitstunTicks;
+      target.combat.totalHitstunTicks = hitstunTicks;
+      target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
+      target.combat.activeAttack = null;
+      target.combat.activeSpecial = null;
+      target.combat.dodgeTicksRemaining = 0;
+    }
     target.combat.respawnPlatformTicks = 0;
+    target.combat.landingLagTicks = 0;
     target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
+
+    onPassiveHitConfirmed(attacker);
 
     const isHeavyFinisher =
       hitbox.attack.id === 'ground_heavy' || hitbox.attack.id === 'air_heavy';
@@ -449,7 +485,7 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
       attackerId: attacker.id,
       targetId: target.id,
       attackId: hitbox.attack.id,
-      damageDealt: hitbox.attack.damage,
+      damageDealt: effectiveDamage,
       resultingDamage: newDamage,
       launchSpeed,
       launchVector,

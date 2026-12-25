@@ -1,0 +1,496 @@
+import { SAMURAI_BALANCE_CONFIG } from '../../engine/config/CombatConfig';
+import type {
+  AttackDefinition,
+  AttackKind,
+  FighterCombatProfile,
+} from '../../engine/types';
+
+export interface AttackTuningModifiers {
+  damageMultiplier?: number;
+  kbMultiplier?: number;
+  rangeBonus?: number;
+  startupDeltaTicks?: number;
+  recoveryDeltaTicks?: number;
+}
+
+type AttackTemplate = AttackDefinition;
+type ArchetypeFrameSet = Record<AttackKind, AttackTemplate>;
+
+/**
+ * Archetype-specific frame data tables (integer 60 Hz ticks).
+ * Separates agile skirmishers, zoners, heavies, aerial specialists, and balanced fighters
+ * so each class plays distinctly without relying purely on flat run-speed inflation.
+ */
+const ARCHETYPE_FRAME_DATA: Record<FighterCombatProfile['archetype'], ArchetypeFrameSet> = {
+  agile: {
+    ground_light: {
+      id: 'ground_light',
+      name: 'Golpe Rápido Terrestre',
+      aerial: false,
+      startupTicks: 4,
+      activeTicks: 3,
+      recoveryTicks: 7,
+      damage: 6,
+      baseKB: 215,
+      kbScaling: 2.3,
+      launchAngle: 36,
+      hitboxOffset: { x: 40, y: -42 },
+      hitboxSize: { width: 52, height: 38 },
+      hitstopTicks: 3,
+      attackImpulseX: 55,
+      onHitCancelEarlyTicks: 1,
+    },
+    ground_heavy: {
+      id: 'ground_heavy',
+      name: 'Golpe Forte Terrestre (Smash)',
+      aerial: false,
+      startupTicks: 9,
+      activeTicks: 4,
+      recoveryTicks: 12,
+      damage: 15,
+      baseKB: 350,
+      kbScaling: 6.0,
+      launchAngle: 40,
+      hitboxOffset: { x: 50, y: -44 },
+      hitboxSize: { width: 66, height: 46 },
+      hitstopTicks: 4,
+      attackImpulseX: 85,
+      onHitCancelEarlyTicks: 1,
+    },
+    air_light: {
+      id: 'air_light',
+      name: 'Ataque Aéreo Rápido',
+      aerial: true,
+      startupTicks: 4,
+      activeTicks: 4,
+      recoveryTicks: 8,
+      landingLagTicks: 4,
+      damage: 7,
+      baseKB: 225,
+      kbScaling: 2.7,
+      launchAngle: 38,
+      hitboxOffset: { x: 38, y: -40 },
+      hitboxSize: { width: 54, height: 42 },
+      hitstopTicks: 3,
+      attackImpulseX: 35,
+      onHitCancelEarlyTicks: 1,
+    },
+    air_heavy: {
+      id: 'air_heavy',
+      name: 'Ataque Aéreo Forte',
+      aerial: true,
+      startupTicks: 8,
+      activeTicks: 5,
+      recoveryTicks: 13,
+      landingLagTicks: 5,
+      damage: 13,
+      baseKB: 325,
+      kbScaling: 5.5,
+      launchAngle: 32,
+      hitboxOffset: { x: 46, y: -38 },
+      hitboxSize: { width: 60, height: 44 },
+      hitstopTicks: 5,
+      attackImpulseX: 60,
+    },
+  },
+  zoner: {
+    ground_light: {
+      id: 'ground_light',
+      name: 'Golpe Rápido Terrestre',
+      aerial: false,
+      startupTicks: 5,
+      activeTicks: 4,
+      recoveryTicks: 8,
+      damage: 6,
+      baseKB: 225,
+      kbScaling: 2.4,
+      launchAngle: 38,
+      hitboxOffset: { x: 42, y: -42 },
+      hitboxSize: { width: 54, height: 38 },
+      hitstopTicks: 3,
+    },
+    ground_heavy: {
+      id: 'ground_heavy',
+      name: 'Golpe Forte Terrestre (Smash)',
+      aerial: false,
+      startupTicks: 10,
+      activeTicks: 5,
+      recoveryTicks: 13,
+      damage: 15,
+      baseKB: 355,
+      kbScaling: 6.1,
+      launchAngle: 43,
+      hitboxOffset: { x: 52, y: -44 },
+      hitboxSize: { width: 68, height: 48 },
+      hitstopTicks: 4,
+    },
+    air_light: {
+      id: 'air_light',
+      name: 'Ataque Aéreo Rápido',
+      aerial: true,
+      startupTicks: 5,
+      activeTicks: 5,
+      recoveryTicks: 8,
+      landingLagTicks: 4,
+      damage: 7,
+      baseKB: 235,
+      kbScaling: 2.8,
+      launchAngle: 40,
+      hitboxOffset: { x: 40, y: -40 },
+      hitboxSize: { width: 56, height: 42 },
+      hitstopTicks: 3,
+    },
+    air_heavy: {
+      id: 'air_heavy',
+      name: 'Ataque Aéreo Forte',
+      aerial: true,
+      startupTicks: 9,
+      activeTicks: 5,
+      recoveryTicks: 14,
+      landingLagTicks: 6,
+      damage: 14,
+      baseKB: 330,
+      kbScaling: 5.5,
+      launchAngle: 34,
+      hitboxOffset: { x: 46, y: -38 },
+      hitboxSize: { width: 62, height: 46 },
+      hitstopTicks: 5,
+    },
+  },
+  heavy: {
+    ground_light: {
+      id: 'ground_light',
+      name: 'Golpe Rápido Terrestre',
+      aerial: false,
+      startupTicks: 5,
+      activeTicks: 4,
+      recoveryTicks: 9,
+      damage: 8,
+      baseKB: 255,
+      kbScaling: 2.9,
+      launchAngle: 36,
+      hitboxOffset: { x: 44, y: -42 },
+      hitboxSize: { width: 58, height: 42 },
+      hitstopTicks: 4,
+      attackImpulseX: 60,
+    },
+    ground_heavy: {
+      id: 'ground_heavy',
+      name: 'Golpe Forte Terrestre (Smash)',
+      aerial: false,
+      startupTicks: 10,
+      activeTicks: 5,
+      recoveryTicks: 13,
+      damage: 18,
+      baseKB: 390,
+      kbScaling: 6.6,
+      launchAngle: 44,
+      hitboxOffset: { x: 54, y: -46 },
+      hitboxSize: { width: 74, height: 52 },
+      hitstopTicks: 5,
+      attackImpulseX: 110,
+    },
+    air_light: {
+      id: 'air_light',
+      name: 'Ataque Aéreo Rápido',
+      aerial: true,
+      startupTicks: 6,
+      activeTicks: 5,
+      recoveryTicks: 11,
+      landingLagTicks: 6,
+      damage: 8,
+      baseKB: 260,
+      kbScaling: 3.1,
+      launchAngle: 38,
+      hitboxOffset: { x: 42, y: -40 },
+      hitboxSize: { width: 58, height: 46 },
+      hitstopTicks: 4,
+    },
+    air_heavy: {
+      id: 'air_heavy',
+      name: 'Ataque Aéreo Forte',
+      aerial: true,
+      startupTicks: 11,
+      activeTicks: 6,
+      recoveryTicks: 16,
+      landingLagTicks: 8,
+      damage: 16,
+      baseKB: 360,
+      kbScaling: 6.0,
+      launchAngle: 30,
+      hitboxOffset: { x: 48, y: -38 },
+      hitboxSize: { width: 68, height: 50 },
+      hitstopTicks: 6,
+    },
+  },
+  balanced: {
+    ground_light: {
+      id: 'ground_light',
+      name: 'Golpe Rápido Terrestre',
+      aerial: false,
+      startupTicks: 4,
+      activeTicks: 4,
+      recoveryTicks: 8,
+      damage: 6,
+      baseKB: 230,
+      kbScaling: 2.5,
+      launchAngle: 36,
+      hitboxOffset: { x: 40, y: -42 },
+      hitboxSize: { width: 52, height: 38 },
+      hitstopTicks: 3,
+    },
+    ground_heavy: {
+      id: 'ground_heavy',
+      name: 'Golpe Forte Terrestre (Smash)',
+      aerial: false,
+      startupTicks: 10,
+      activeTicks: 5,
+      recoveryTicks: 13,
+      damage: 16,
+      baseKB: 360,
+      kbScaling: 6.2,
+      launchAngle: 42,
+      hitboxOffset: { x: 50, y: -44 },
+      hitboxSize: { width: 68, height: 48 },
+      hitstopTicks: 4,
+    },
+    air_light: {
+      id: 'air_light',
+      name: 'Ataque Aéreo Rápido',
+      aerial: true,
+      startupTicks: 4,
+      activeTicks: 5,
+      recoveryTicks: 8,
+      landingLagTicks: 4,
+      damage: 7,
+      baseKB: 240,
+      kbScaling: 2.9,
+      launchAngle: 38,
+      hitboxOffset: { x: 38, y: -40 },
+      hitboxSize: { width: 54, height: 42 },
+      hitstopTicks: 3,
+    },
+    air_heavy: {
+      id: 'air_heavy',
+      name: 'Ataque Aéreo Forte',
+      aerial: true,
+      startupTicks: 9,
+      activeTicks: 5,
+      recoveryTicks: 14,
+      landingLagTicks: 6,
+      damage: 14,
+      baseKB: 330,
+      kbScaling: 5.6,
+      launchAngle: 32,
+      hitboxOffset: { x: 46, y: -38 },
+      hitboxSize: { width: 62, height: 46 },
+      hitstopTicks: 5,
+    },
+  },
+  aerial: {
+    ground_light: {
+      id: 'ground_light',
+      name: 'Golpe Rápido Terrestre',
+      aerial: false,
+      startupTicks: 4,
+      activeTicks: 4,
+      recoveryTicks: 8,
+      damage: 6,
+      baseKB: 225,
+      kbScaling: 2.5,
+      launchAngle: 38,
+      hitboxOffset: { x: 40, y: -42 },
+      hitboxSize: { width: 52, height: 38 },
+      hitstopTicks: 3,
+      attackImpulseX: 30,
+    },
+    ground_heavy: {
+      id: 'ground_heavy',
+      name: 'Golpe Forte Terrestre (Smash)',
+      aerial: false,
+      startupTicks: 10,
+      activeTicks: 5,
+      recoveryTicks: 13,
+      damage: 16,
+      baseKB: 355,
+      kbScaling: 6.1,
+      launchAngle: 44,
+      hitboxOffset: { x: 50, y: -44 },
+      hitboxSize: { width: 68, height: 48 },
+      hitstopTicks: 4,
+    },
+    air_light: {
+      id: 'air_light',
+      name: 'Ataque Aéreo Rápido',
+      aerial: true,
+      startupTicks: 4,
+      activeTicks: 5,
+      recoveryTicks: 7,
+      landingLagTicks: 3,
+      damage: 7,
+      baseKB: 235,
+      kbScaling: 2.8,
+      launchAngle: 38,
+      hitboxOffset: { x: 40, y: -40 },
+      hitboxSize: { width: 56, height: 44 },
+      hitstopTicks: 3,
+      attackImpulseX: 40,
+    },
+    air_heavy: {
+      id: 'air_heavy',
+      name: 'Ataque Aéreo Forte',
+      aerial: true,
+      startupTicks: 8,
+      activeTicks: 5,
+      recoveryTicks: 12,
+      landingLagTicks: 5,
+      damage: 14,
+      baseKB: 340,
+      kbScaling: 5.8,
+      launchAngle: 30,
+      hitboxOffset: { x: 48, y: -38 },
+      hitboxSize: { width: 64, height: 46 },
+      hitstopTicks: 5,
+      attackImpulseX: 55,
+    },
+  },
+};
+
+/**
+ * Dedicated Samurai frame data table:
+ * Indirect competitive speed leader via lowest startup/recovery, 2f air_light landing lag,
+ * early on-hit dash-cancel windows, and coupled forward micro-momentum (`attackImpulseX`),
+ * while keeping raw paper groundSpeed below Assassino, Elfo, and Elfo Negro.
+ */
+const SAMURAI_FRAME_DATA: ArchetypeFrameSet = {
+  ground_light: {
+    id: 'ground_light',
+    name: 'Corte Rápido Iai',
+    aerial: false,
+    startupTicks: 3,
+    activeTicks: 3,
+    recoveryTicks: 5,
+    damage: 6,
+    baseKB: 210,
+    kbScaling: 2.35,
+    launchAngle: 36,
+    hitboxOffset: { x: 44, y: -42 },
+    hitboxSize: { width: 58, height: 38 },
+    hitstopTicks: 3,
+    attackImpulseX: SAMURAI_BALANCE_CONFIG.ATTACK_IMPULSE_X.ground_light,
+    onHitCancelEarlyTicks: SAMURAI_BALANCE_CONFIG.ON_HIT_CANCEL_EARLY_TICKS,
+  },
+  ground_heavy: {
+    id: 'ground_heavy',
+    name: 'Corte Decisivo Iai',
+    aerial: false,
+    startupTicks: 8,
+    activeTicks: 4,
+    recoveryTicks: 10,
+    damage: 16,
+    baseKB: 365,
+    kbScaling: 6.2,
+    launchAngle: 38,
+    hitboxOffset: { x: 54, y: -44 },
+    hitboxSize: { width: 72, height: 48 },
+    hitstopTicks: 4,
+    attackImpulseX: SAMURAI_BALANCE_CONFIG.ATTACK_IMPULSE_X.ground_heavy,
+    onHitCancelEarlyTicks: 3,
+  },
+  air_light: {
+    id: 'air_light',
+    name: 'Corte Aéreo Iai',
+    aerial: true,
+    startupTicks: 3,
+    activeTicks: 4,
+    recoveryTicks: 6,
+    landingLagTicks: 2,
+    damage: 7,
+    baseKB: 220,
+    kbScaling: 2.75,
+    launchAngle: 36,
+    hitboxOffset: { x: 42, y: -40 },
+    hitboxSize: { width: 60, height: 42 },
+    hitstopTicks: 3,
+    attackImpulseX: SAMURAI_BALANCE_CONFIG.ATTACK_IMPULSE_X.air_light,
+    onHitCancelEarlyTicks: SAMURAI_BALANCE_CONFIG.ON_HIT_CANCEL_EARLY_TICKS,
+  },
+  air_heavy: {
+    id: 'air_heavy',
+    name: 'Talho Celeste Iai',
+    aerial: true,
+    startupTicks: 7,
+    activeTicks: 4,
+    recoveryTicks: 11,
+    landingLagTicks: 4,
+    damage: 14,
+    baseKB: 340,
+    kbScaling: 5.7,
+    launchAngle: 30,
+    hitboxOffset: { x: 48, y: -38 },
+    hitboxSize: { width: 66, height: 46 },
+    hitstopTicks: 5,
+    attackImpulseX: SAMURAI_BALANCE_CONFIG.ATTACK_IMPULSE_X.air_heavy,
+    onHitCancelEarlyTicks: 3,
+  },
+};
+
+function applyAttackModifiers(
+  template: AttackTemplate,
+  mods: AttackTuningModifiers,
+  isExactOverride: boolean
+): AttackDefinition {
+  const dmgMul = mods.damageMultiplier ?? 1;
+  const kbMul = mods.kbMultiplier ?? 1;
+  const rangeBonus = mods.rangeBonus ?? 0;
+  const startupDelta = isExactOverride ? 0 : (mods.startupDeltaTicks ?? 0);
+  const recoveryDelta = isExactOverride ? 0 : (mods.recoveryDeltaTicks ?? 0);
+  const minStartup = isExactOverride
+    ? 2
+    : template.id === 'ground_light' || template.id === 'air_light'
+      ? 4
+      : 5;
+
+  return {
+    ...template,
+    startupTicks: Math.max(minStartup, template.startupTicks + startupDelta),
+    recoveryTicks: Math.max(4, template.recoveryTicks + recoveryDelta),
+    damage: Math.max(1, Math.round(template.damage * dmgMul)),
+    baseKB: Math.round(template.baseKB * kbMul),
+    kbScaling: Number((template.kbScaling * kbMul).toFixed(2)),
+    hitboxOffset: {
+      x: template.hitboxOffset.x + rangeBonus * (template.id === 'ground_heavy' || template.id === 'air_heavy' ? 0.6 : 0.5),
+      y: template.hitboxOffset.y,
+    },
+    hitboxSize: {
+      width: template.hitboxSize.width + rangeBonus,
+      height: template.hitboxSize.height,
+    },
+  };
+}
+
+/**
+ * Builds the 4 basic attacks for a specific fighter using archetype frame data
+ * plus dedicated character overrides (notably Samurai's exact 3/3/5 & 2f landing lag).
+ */
+export function buildFighterAttackSet(
+  archetype: FighterCombatProfile['archetype'],
+  characterId: string,
+  mods: AttackTuningModifiers = {}
+): Record<AttackKind, AttackDefinition> {
+  const isSamurai = characterId === SAMURAI_BALANCE_CONFIG.CHARACTER_ID;
+  const baseTable = isSamurai ? SAMURAI_FRAME_DATA : ARCHETYPE_FRAME_DATA[archetype];
+
+  return {
+    ground_light: applyAttackModifiers(baseTable.ground_light, mods, isSamurai),
+    ground_heavy: applyAttackModifiers(baseTable.ground_heavy, mods, isSamurai),
+    air_light: applyAttackModifiers(baseTable.air_light, mods, isSamurai),
+    air_heavy: applyAttackModifiers(baseTable.air_heavy, mods, isSamurai),
+  };
+}
+
+export const ROSTER_FRAME_DATA_ARCHETYPES: Readonly<
+  Record<FighterCombatProfile['archetype'], ArchetypeFrameSet>
+> = ARCHETYPE_FRAME_DATA;
+
+export const SAMURAI_EXACT_FRAME_DATA: ArchetypeFrameSet = SAMURAI_FRAME_DATA;

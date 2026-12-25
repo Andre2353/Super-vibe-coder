@@ -64,6 +64,8 @@ export interface AttackDefinition {
   attackImpulseX?: number;
   /** Optional tick delta allowing earlier dash/jump/dodge cancel on confirmed hit. */
   onHitCancelEarlyTicks?: number;
+  /** Optional landing lag ticks incurred when landing during an aerial attack. */
+  landingLagTicks?: number;
 }
 
 export interface HurtboxConfig {
@@ -185,13 +187,20 @@ export interface PlayerInputFrame {
 export type PlayerAction =
   | 'idle'
   | 'run'
-  | 'jump'
+  | 'dash_start'
+  | 'dash_pivot'
+  | 'jump_up'
   | 'fall'
+  | 'fast_fall'
   | 'wall_slide'
   | 'ledge_hang'
   | 'attack'
+  | 'special_windup'
   | 'dodge'
+  | 'air_dodge'
   | 'hitstun'
+  | 'tumble'
+  | 'landing_lag'
   | 'respawn'
   | 'ko';
 
@@ -216,6 +225,7 @@ export interface PhysicsState {
   fastFalling: boolean;
   coyoteTicks: number;
   initialDashTicks: number;
+  dashPivotTicks: number;
   wallSliding: boolean;
   wallNormalX: -1 | 0 | 1;
   wallJumpLockoutTicks: number;
@@ -255,6 +265,11 @@ export interface CombatState {
   respawnCenter: Vector2;
   hurtFlashTicks: number;
   landSquashTicks: number;
+  /** Remaining recovery ticks incurred after landing during an aerial attack. */
+  landingLagTicks: number;
+  passiveStacks: number;
+  passiveTimerTicks: number;
+  passiveCooldownTicks: number;
 }
 
 export interface BufferedActions {
@@ -509,6 +524,8 @@ export interface PlayerHudSnapshot {
   activeProjectiles: number;
   maxProjectiles: number;
   isCpu: boolean;
+  passiveName: string;
+  passiveStacks: number;
 }
 
 export interface MatchHudSnapshot {

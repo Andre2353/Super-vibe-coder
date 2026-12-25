@@ -101,6 +101,10 @@ export interface HashableFighterState {
     readonly invulnerabilityTicks: number;
     readonly dodgeTicksRemaining: number;
     readonly dodgeCooldownTicks: number;
+    readonly specialCooldownTicks?: number;
+    readonly landingLagTicks?: number;
+    readonly passiveStacks?: number;
+    readonly passiveTimerTicks?: number;
   };
 }
 
@@ -150,6 +154,10 @@ export function computeWorldStateHash(world: HashableWorldState): number {
     h = fnv1aMixInt32(h, p.combat.invulnerabilityTicks);
     h = fnv1aMixInt32(h, p.combat.dodgeTicksRemaining);
     h = fnv1aMixInt32(h, p.combat.dodgeCooldownTicks);
+    h = fnv1aMixInt32(h, p.combat.specialCooldownTicks ?? 0);
+    h = fnv1aMixInt32(h, p.combat.landingLagTicks ?? 0);
+    h = fnv1aMixInt32(h, p.combat.passiveStacks ?? 0);
+    h = fnv1aMixInt32(h, p.combat.passiveTimerTicks ?? 0);
   }
 
   for (const proj of world.projectiles) {

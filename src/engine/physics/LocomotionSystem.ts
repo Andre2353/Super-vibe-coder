@@ -1,5 +1,9 @@
 import { resolveArenaLedges } from '../../data/arenas/ArenaSchema';
 import {
+  getEffectiveAirSpeed,
+  getEffectiveGroundSpeed,
+} from '../combat/PassiveSystem';
+import {
   KNOCKBACK_CONFIG,
   SAMURAI_BALANCE_CONFIG,
 } from '../config/CombatConfig';
@@ -48,6 +52,9 @@ export function stepFighterLocomotion(
   }
   if (phys.initialDashTicks > 0) {
     phys.initialDashTicks -= 1;
+  }
+  if (phys.dashPivotTicks > 0) {
+    phys.dashPivotTicks -= 1;
   }
   if (phys.wallJumpLockoutTicks > 0) {
     phys.wallJumpLockoutTicks -= 1;
@@ -157,6 +164,10 @@ export function stepFighterLocomotion(
       (profile.special.behavior === 'dash_attack' ||
         profile.special.behavior === 'shield_dash');
 
+    const effectiveGroundSpeed = getEffectiveGroundSpeed(player);
+    const effectiveAirSpeed = getEffectiveAirSpeed(player);
+    const elfoAirAccelBoost = player.characterId === 'elfo' ? 1.1 : 1;
+
     if (phys.grounded) {
       if (!isDashSpecial) {
         if (inGroundAttack || moveAxis === 0) {
@@ -175,16 +186,17 @@ export function stepFighterLocomotion(
           if (reversing && phys.initialDashTicks > 0) {
             // Responsive Dash-Dance Pivot: instant reversal preserving dash momentum
             phys.initialDashTicks = LOCOMOTION_CONFIG.INITIAL_DASH_TICKS;
+            phys.dashPivotTicks = 5;
             const pivotSpeed = Math.min(
-              profile.groundSpeed * LOCOMOTION_CONFIG.DASH_PIVOT_BOOST_FACTOR,
-              Math.max(profile.groundSpeed * 0.72, Math.abs(phys.velocity.x))
+              effectiveGroundSpeed * LOCOMOTION_CONFIG.DASH_PIVOT_BOOST_FACTOR,
+              Math.max(effectiveGroundSpeed * 0.72, Math.abs(phys.velocity.x))
             );
             phys.velocity.x = moveAxis * pivotSpeed;
           } else {
             if (Math.abs(phys.velocity.x) < 36 && phys.initialDashTicks === 0) {
               phys.initialDashTicks = LOCOMOTION_CONFIG.INITIAL_DASH_TICKS;
             }
-            const targetSpeed = moveAxis * profile.groundSpeed;
+            const targetSpeed = moveAxis * effectiveGroundSpeed;
             const accel = reversing
               ? profile.groundAcceleration +
                 profile.groundFriction * LOCOMOTION_CONFIG.REVERSE_TRACTION_FACTOR
@@ -197,11 +209,13 @@ export function stepFighterLocomotion(
       if (moveAxis === 0) {
         phys.velocity.x = moveToward(phys.velocity.x, 0, profile.airFriction * fixedDt);
       } else {
-        const targetAir = moveAxis * profile.airSpeed;
+        const targetAir = moveAxis * effectiveAirSpeed;
         const exceedsInSameDir =
           Math.sign(phys.velocity.x) === moveAxis &&
-          Math.abs(phys.velocity.x) > profile.airSpeed;
-        const stepAccel = exceedsInSameDir ? profile.airFriction : profile.airAcceleration;
+          Math.abs(phys.velocity.x) > effectiveAirSpeed;
+        const stepAccel = exceedsInSameDir
+          ? profile.airFriction
+          : profile.airAcceleration * elfoAirAccelBoost;
         phys.velocity.x = moveToward(phys.velocity.x, targetAir, stepAccel * fixedDt);
       }
     }
@@ -291,7 +305,14 @@ export function stepFighterLocomotion(
         : phys.fastFalling
           ? profile.fastFallSpeed
           : profile.maxFallSpeed;
-      const nextVy = phys.velocity.y + profile.gravity * fixedDt;
+      const valkyrieGlideScale =
+        player.characterId === 'valkyrie' &&
+        input.up &&
+        phys.velocity.y > 0 &&
+        !phys.fastFalling
+          ? 0.88
+          : 1;
+      const nextVy = phys.velocity.y + profile.gravity * valkyrieGlideScale * fixedDt;
       phys.velocity.y =
         phys.velocity.y > terminalFall ? phys.velocity.y : Math.min(terminalFall, nextVy);
     }

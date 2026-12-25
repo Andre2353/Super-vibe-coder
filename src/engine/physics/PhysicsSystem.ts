@@ -1,5 +1,6 @@
 import { getArenaById, resolveArenaLedges } from '../../data/arenas';
-import { RESPAWN_CONFIG } from '../config/CombatConfig';
+import { onPassiveAerialLanded } from '../combat/PassiveSystem';
+import { KNOCKBACK_CONFIG, RESPAWN_CONFIG } from '../config/CombatConfig';
 import { LOCOMOTION_CONFIG } from '../config/PhysicsConfig';
 import type { World } from '../core/World';
 import { createEmptyInputFrame } from '../input/InputManager';
@@ -123,7 +124,10 @@ export function stepPhysicsSystem(
       if (player.combat.activeAttack) {
         const moveDef = player.profile.attacks[player.combat.activeAttack.attackId];
         if (moveDef.aerial) {
+          player.combat.landingLagTicks =
+            moveDef.landingLagTicks ?? KNOCKBACK_CONFIG.DEFAULT_LANDING_LAG_TICKS;
           player.combat.activeAttack = null;
+          onPassiveAerialLanded(player);
         }
       }
       world.emitEvent({

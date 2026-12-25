@@ -48,14 +48,16 @@ Full competitive refactoring of **Super Vibe Coder — Fantasy Smash Arena** fro
   - *Verify:* `npx tsc --noEmit`, `npx vitest run` (50/50 tests across 11 suites), and `npm run build` all pass 100%.
 
 ### Phase 2 (Week 2): Competitive Combat Formula, Full 16-Fighter Frame Data & Tactical AI
-- [ ] **T2.1:** Upgrade `KnockbackSystem.ts` to non-linear BKB/KBG weight-scaled formula + perpendicular DI rotation + hitstun hit-cancel windows.
-- [ ] **T2.2:** Author per-fighter frame data tables in `src/data/fighters/frameData.ts` for all 16 classes (highlighting Samurai's 3f startup / 5f recovery / Iai dash-cancel / directional micro-momentum and Elfo's buffed aerial/zoner kit).
-- [ ] **T2.3:** Upgrade `CpuController.ts` for Ledge Climb/Jump/Trump awareness, Wall-Jump recovery, and platform drop-through pursuit.
+- [x] **T2.1:** Upgrade `KnockbackSystem.ts` to non-linear BKB/KBG weight-scaled formula + perpendicular DI rotation + hitstun hit-cancel windows.
+- [x] **T2.2:** Author per-fighter frame data tables in `src/data/fighters/frameData.ts` for all 16 classes (highlighting Samurai's 3f startup / 5f recovery / Iai dash-cancel / directional micro-momentum and Elfo's buffed aerial/zoner kit).
+- [x] **T2.3:** Upgrade `CpuController.ts` for Ledge Climb/Jump/Trump awareness, Wall-Jump recovery, and platform drop-through pursuit.
 
-### Phase 3 (Week 3): Brawlhalla-Style HiDPI Vector Pivot (100% Pixel-Art Removal)
-- [ ] **T3.1:** Replace `CanvasRenderer` (`640x360` offscreen buffer) with HiDPI Vector Renderer (`dpr <= 2.0`), bold outlines, 2–3 tone cel-shading, and dynamic bounding-box lerp `Camera` for up to 6 fighters.
-- [ ] **T3.2:** Build 16 hierarchical 2D rigs (`head`, `torso`, `limbs`, `weapon`) with 60 Hz keyframe pose interpolation and bone-synchronized hitboxes/hurtboxes.
-- [ ] **T3.3:** Implement multi-layer cached `Path2D` vector parallax arenas + cartoon smear-frame slash/impact/smoke VFX; remove `PixelArtAtlas.ts`, `SpriteRenderer.ts`, `extract-sprites.mjs`, PNG spritesheets, and `sharp`.
+### Phase 3 (Week 3 — Updated to 4x4 Pixel-Art Reference SSOT): Standardized 128x128 Atlas, Visual Models & Alignment
+- [x] **T3.1:** Adopt official 4x4 reference sheet (`public/assets/roster-4x4-ref.jpg`), rewrite `scripts/extract-sprites.mjs` for dark-slate BFS flood-fill extraction into `128x128` standardized frames (`640x128` sheets, `96x96` portraits, `512x512` `roster-4x4-atlas.png`, manifest v2.0.0), and cleanly replace `demonio` → `golem` and `bruxo` → `ladino`.
+- [x] **T3.2:** Author `src/data/fighters/visualModels.ts` declaring explicit `feetAnchor`, `weaponPivot`, `hurtboxRatio`, `hitboxSockets`, and 4-tone `palette` for all 16 canonical fighters, keeping Samurai's competitive frame data (`3/3/5`, `2f` landing lag) and Elfo's buff intact.
+- [x] **T3.3:** Align `SpriteRenderer.ts` to `visualModels.ts` `feetAnchor`, clamp `devicePixelRatio <= 2.0` in `CanvasRenderer.ts` & `Camera.ts`, keep `sharp` strictly offline (zero runtime/build dependency on Vercel), and update `AGENTS.md` + alignment test suite.
+- [x] **T3.4:** Full 18-state `PlayerAction` animation & reaction machine (`dash_start`, `dash_pivot`, `jump_up`, `fall`, `fast_fall`, `wall_slide`, `ledge_hang`, `dodge`, `air_dodge`, `hitstun`, `tumble`, `landing_lag`, `special_windup`, `respawn`), afterimages/telegraph/smear VFX, and localized hitstop shake.
+- [x] **T3.5:** Implement deterministic 16-fighter `PassiveSystem.ts` (zero `Math.random()`, fixed `slotId` order) + strict **Samurai Speed Supremacy** cap (`groundSpeed: 455`, `airSpeed: 390`, `3/3/5` light, `2f` landing lag) + real anti-spam special cooldowns (`150–270f`) with `>= 8f` telegraph windup and PeerJS `SnapshotSerializer` sync.
 
 ### Phase 4 (Week 4): PeerJS 1v1–3v3 Star P2P Rollback & Final Vercel Audit
 - [ ] **T4.1:** Implement ring-buffer `WorldRollbackManager` (up to 6 ticks rollback + 1–2f adaptive input delay) over PeerJS DataChannels for 2–6 players (`1v1`, `2v2`, `3v3`).

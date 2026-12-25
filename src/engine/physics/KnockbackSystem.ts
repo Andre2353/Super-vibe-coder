@@ -14,21 +14,33 @@ export const DI_WINDOW_TICKS = KNOCKBACK_CONFIG.DI_WINDOW_TICKS;
 export const MAX_DI_RADIANS_PER_TICK = KNOCKBACK_CONFIG.MAX_DI_RADIANS_PER_TICK;
 
 /**
- * Computes launch speed from Base Knockback (BKB), target percentage damage,
- * Knockback Scaling (KBG), and target weight.
+ * Non-linear competitive launch speed formula based on:
+ * - Base Knockback (BKB)
+ * - Target accumulated percentage damage (`targetDamage`)
+ * - Knockback Growth / Scaling (`kbScaling`)
+ * - Target fighter weight (`targetWeight`, 1.0 = medium / 100)
+ * - Incoming move damage (`moveDamage`) for true-combo vs kill-move separation
  */
 export function calculateLaunchSpeed(
   baseKB: number,
   targetDamage: number,
   kbScaling: number,
-  targetWeight: number
+  targetWeight: number,
+  moveDamage = 10
 ): number {
-  const safeWeight = Math.max(0.1, Number.isFinite(targetWeight) ? targetWeight : 1);
+  const safeWeight = Math.max(0.2, Number.isFinite(targetWeight) ? targetWeight : 1);
   const safeDamage = Math.min(
     KNOCKBACK_CONFIG.MAX_PERCENTAGE_DAMAGE,
     Math.max(0, Number.isFinite(targetDamage) ? targetDamage : 0)
   );
-  return ((baseKB + safeDamage * kbScaling) / safeWeight) * OFFICIAL_KB_MULTIPLIER;
+  const safeMoveDamage = Math.max(0, Number.isFinite(moveDamage) ? moveDamage : 0);
+  const weightScaled = Math.max(20, safeWeight * KNOCKBACK_CONFIG.COMPETITIVE_WEIGHT_PIVOT);
+  const weightFactor =
+    (2 * KNOCKBACK_CONFIG.COMPETITIVE_WEIGHT_PIVOT) /
+    (weightScaled + KNOCKBACK_CONFIG.COMPETITIVE_WEIGHT_PIVOT);
+  const damageFactor =
+    safeDamage * (1 + safeMoveDamage / KNOCKBACK_CONFIG.MOVE_DAMAGE_SCALING_DIVISOR);
+  return baseKB + kbScaling * weightFactor * damageFactor * KNOCKBACK_CONFIG.NONLINEAR_KB_SCALE;
 }
 
 /**

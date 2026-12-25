@@ -80,6 +80,7 @@ export function createPlayerRuntime(
       fastFalling: false,
       coyoteTicks: LOCOMOTION_CONFIG.COYOTE_TIME_TICKS,
       initialDashTicks: 0,
+      dashPivotTicks: 0,
       wallSliding: false,
       wallNormalX: 0,
       wallJumpLockoutTicks: 0,
@@ -109,6 +110,10 @@ export function createPlayerRuntime(
       respawnCenter: { x: spawnPosition.x, y: spawnPosition.y },
       hurtFlashTicks: 0,
       landSquashTicks: 0,
+      landingLagTicks: 0,
+      passiveStacks: 0,
+      passiveTimerTicks: 0,
+      passiveCooldownTicks: 0,
     },
     buffer: {
       jumpTicks: 0,

@@ -1,3 +1,4 @@
+import { resolveArenaLedges } from '../../data/arenas/ArenaSchema';
 import type { World } from '../core/World';
 import {
   decodeInputMask,
@@ -12,6 +13,7 @@ import {
 } from '../input/InputManager';
 import type {
   CpuDifficulty,
+  LedgeAnchor,
   PlayerInputFrame,
   PlayerRuntime,
   PlayerSlot,
@@ -24,6 +26,7 @@ interface DifficultyTuning {
   specialChance: number;
   heavyChance: number;
   dodgeChance: number;
+  ledgeTrumpChance: number;
 }
 
 interface CpuSlotMemory {
@@ -39,6 +42,7 @@ const TUNING: Record<Exclude<CpuDifficulty, 'off'>, DifficultyTuning> = {
     specialChance: 0.22,
     heavyChance: 0.25,
     dodgeChance: 0.2,
+    ledgeTrumpChance: 0,
   },
   medium: {
     decisionInterval: 5,
@@ -46,6 +50,7 @@ const TUNING: Record<Exclude<CpuDifficulty, 'off'>, DifficultyTuning> = {
     specialChance: 0.48,
     heavyChance: 0.42,
     dodgeChance: 0.52,
+    ledgeTrumpChance: 0.55,
   },
   hard: {
     decisionInterval: 2,
@@ -53,13 +58,19 @@ const TUNING: Record<Exclude<CpuDifficulty, 'off'>, DifficultyTuning> = {
     specialChance: 0.68,
     heavyChance: 0.55,
     dodgeChance: 0.82,
+    ledgeTrumpChance: 0.9,
   },
 };
+
+const LEDGE_CAMP_THREAT_DISTANCE = 95;
+const LEDGE_TRUMP_PURSUIT_DISTANCE = 160;
+const LEDGE_TRUMP_DROP_PROXIMITY = 28;
 
 /**
  * Deterministic Multi-Agent CPU AI controller (supports up to 5 simultaneous CPUs
  * with strictly isolated per-slot state). Produces the exact 8-bit InputManager bitmask,
- * targets only living enemies, spreads out from teammates, and executes mandatory Edge Recovery.
+ * targets only living enemies, spreads out from teammates, uses SeededRng exclusively,
+ * and executes Ledge Climb, Ledge Jump, Wall-Jump recovery, and Offensive Ledge Trump.
  */
 export class CpuController {
   private readonly memoryBySlot = new Map<PlayerSlot, CpuSlotMemory>();
@@ -102,7 +113,6 @@ export class CpuController {
         candidate.physics.position.x - self.physics.position.x,
         candidate.physics.position.y - self.physics.position.y
       );
-      // Prioritize closer enemies and high-damage enemies ready to be KO'd
       const damageBonus = candidate.combat.damage >= 75 ? candidate.combat.damage * 1.8 : 0;
       const score = damageBonus - dist;
       if (score > bestScore) {
@@ -127,16 +137,35 @@ export class CpuController {
 
     const tune = TUNING[difficulty];
 
-    // 1. MANDATORY EDGE RECOVERY — highest priority on every tick
+    // 1. LEDGE HANG TACTICS — Ledge Jump vs Ledge Climb
+    if (self.physics.grabbedLedgeId !== null) {
+      return this.evaluateLedgeHangAction(world, self, difficulty, mem);
+    }
+
+    // 2. WALL-SLIDE -> WALL-JUMP RECOVERY (preserve aerial jumps when below lip)
+    if (self.physics.wallSliding) {
+      const wallJumpMask = this.evaluateWallSlideRecovery(world, self, mem);
+      if (wallJumpMask !== null) {
+        return wallJumpMask;
+      }
+    }
+
+    // 3. MANDATORY EDGE RECOVERY — highest priority when off-stage
     const recoveryMask = this.evaluateEdgeRecovery(world, self, mem);
     if (recoveryMask !== null) {
       return recoveryMask;
     }
 
-    // 2. ENEMY PROJECTILE REACTION — dodge, jump over, or Cavalheiro shield-reflect
+    // 4. OFFENSIVE LEDGE TRUMP — drop to steal an occupied enemy ledge on medium/hard
+    const trumpMask = this.evaluateOffensiveLedgeTrump(world, self, tune, mem);
+    if (trumpMask !== null) {
+      return trumpMask;
+    }
+
+    // 5. ENEMY PROJECTILE REACTION — dodge, jump over, or Cavalheiro shield-reflect
     const projThreat = this.findIncomingEnemyProjectile(world, self);
     if (projThreat && world.rng.next() < tune.reactionChance) {
-      return this.reactToProjectile(self, projThreat, tune, mem);
+      return this.reactToProjectile(world, self, projThreat, tune, mem);
     }
 
     const target = this.selectTargetEnemy(world, self);
@@ -144,7 +173,7 @@ export class CpuController {
       return 0;
     }
 
-    // 3. THROTTLED TACTICAL DECISION (never hold stale action bits across cooldown ticks!)
+    // 6. THROTTLED TACTICAL DECISION (never hold stale action bits across cooldown ticks!)
     if (mem.decisionCooldown > 0) {
       mem.decisionCooldown -= 1;
       return mem.cachedMoveMask;
@@ -162,7 +191,6 @@ export class CpuController {
     const isZoner = self.profile.archetype === 'zoner';
     const hasProjectileSpecial = self.profile.special.behavior === 'projectile';
 
-    // Movement & spacing + ally anti-stacking nudge
     const allyBias = this.computeAllySeparationDirection(world, self);
     const idealDist = isZoner ? 265 : 66;
     if (absDx > idealDist + 24) {
@@ -227,6 +255,121 @@ export class CpuController {
     }
 
     return mask;
+  }
+
+  private evaluateLedgeHangAction(
+    world: World,
+    self: PlayerRuntime,
+    difficulty: Exclude<CpuDifficulty, 'off'>,
+    mem: CpuSlotMemory
+  ): number {
+    const ledges = resolveArenaLedges(world.arena);
+    const ledge = ledges.find((l) => l.id === self.physics.grabbedLedgeId);
+    if (!ledge) {
+      return 0;
+    }
+
+    const stageBit = ledge.side === 'left' ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
+
+    if (difficulty === 'medium' || difficulty === 'hard') {
+      const enemyCampingLip = world.players.some((candidate) => {
+        if (
+          candidate.id === self.id ||
+          candidate.team === self.team ||
+          candidate.eliminated ||
+          candidate.currentAction === 'ko' ||
+          !candidate.physics.grounded
+        ) {
+          return false;
+        }
+        const dist = Math.hypot(
+          candidate.physics.position.x - ledge.position.x,
+          candidate.physics.position.y - ledge.position.y
+        );
+        return dist < LEDGE_CAMP_THREAT_DISTANCE;
+      });
+
+      if (enemyCampingLip) {
+        // Ensure a fresh UP edge trigger for Ledge Jump
+        mem.previousMask &= ~INPUT_BIT_UP;
+        return INPUT_BIT_UP | stageBit;
+      }
+    }
+
+    return stageBit;
+  }
+
+  private evaluateWallSlideRecovery(
+    world: World,
+    self: PlayerRuntime,
+    mem: CpuSlotMemory
+  ): number | null {
+    const mainPlat = this.getMainSolidPlatform(world);
+    const isOffStageBelowLip = self.physics.position.y > mainPlat.y + 12;
+    if (!isOffStageBelowLip) {
+      return null;
+    }
+
+    const stageCenter = mainPlat.x + mainPlat.width * 0.5;
+    const towardStageBit =
+      self.physics.position.x < stageCenter ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
+
+    // Ensure fresh UP edge trigger so LocomotionSystem fires a Wall-Jump immediately
+    mem.previousMask &= ~INPUT_BIT_UP;
+    return INPUT_BIT_UP | towardStageBit;
+  }
+
+  private evaluateOffensiveLedgeTrump(
+    world: World,
+    self: PlayerRuntime,
+    tune: DifficultyTuning,
+    mem: CpuSlotMemory
+  ): number | null {
+    if (tune.ledgeTrumpChance <= 0 || !self.physics.grounded) {
+      return null;
+    }
+
+    const ledges = resolveArenaLedges(world.arena);
+    let targetLedge: LedgeAnchor | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    for (const enemy of world.players) {
+      if (
+        enemy.id === self.id ||
+        enemy.team === self.team ||
+        enemy.eliminated ||
+        enemy.currentAction === 'ko' ||
+        enemy.physics.grabbedLedgeId === null
+      ) {
+        continue;
+      }
+      const ledge = ledges.find((l) => l.id === enemy.physics.grabbedLedgeId);
+      if (!ledge) continue;
+
+      const dist = Math.hypot(
+        ledge.position.x - self.physics.position.x,
+        ledge.position.y - self.physics.position.y
+      );
+      if (dist <= LEDGE_TRUMP_PURSUIT_DISTANCE && dist < bestDist) {
+        bestDist = dist;
+        targetLedge = ledge;
+      }
+    }
+
+    if (!targetLedge) {
+      return null;
+    }
+
+    if (world.rng.next() >= tune.ledgeTrumpChance) {
+      return null;
+    }
+
+    const outwardSign = targetLedge.side === 'left' ? -1 : 1;
+    const lipRunTargetX = targetLedge.position.x + outwardSign * LEDGE_TRUMP_DROP_PROXIMITY;
+    const dx = lipRunTargetX - self.physics.position.x;
+    const moveBit = dx >= 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
+    mem.cachedMoveMask = moveBit;
+    return moveBit;
   }
 
   private computeAllySeparationDirection(world: World, self: PlayerRuntime): -1 | 0 | 1 {
@@ -300,6 +443,7 @@ export class CpuController {
   }
 
   private reactToProjectile(
+    world: World,
     self: PlayerRuntime,
     proj: ProjectileRuntime,
     tune: DifficultyTuning,
@@ -314,7 +458,7 @@ export class CpuController {
       return faceBit | INPUT_BIT_SPECIAL;
     }
 
-    if (self.combat.dodgeCooldownTicks === 0 && deterministicRoll(self, tune.dodgeChance)) {
+    if (self.combat.dodgeCooldownTicks === 0 && world.rng.next() < tune.dodgeChance) {
       return INPUT_BIT_DODGE;
     }
 
@@ -340,8 +484,4 @@ export class CpuController {
       world.arena.platforms[0]!
     );
   }
-}
-
-function deterministicRoll(self: PlayerRuntime, threshold: number): boolean {
-  return ((self.stateTicks * 37 + self.id * 19 + Math.round(self.physics.position.x)) % 100) / 100 < threshold;
 }

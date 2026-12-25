@@ -48,6 +48,9 @@ export interface NetPlayerSnapshot {
   hsl: number;
   inv: number;
   sc: number;
+  ll: number;
+  ps: number;
+  pt: number;
   rf: number;
   cf: number;
   hf: number;
@@ -163,6 +166,9 @@ function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
     hsl: p.combat.hitstopTicks,
     inv: p.combat.invulnerabilityTicks,
     sc: p.combat.specialCooldownTicks,
+    ll: p.combat.landingLagTicks,
+    ps: p.combat.passiveStacks,
+    pt: p.combat.passiveTimerTicks,
     rf: p.combat.reflectActiveTicks,
     cf: p.combat.castFlashTicks,
     hf: p.combat.hurtFlashTicks,
@@ -220,6 +226,9 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
     dst.combat.hitstopTicks = src.hsl ?? 0;
     dst.combat.invulnerabilityTicks = src.inv;
     dst.combat.specialCooldownTicks = src.sc;
+    dst.combat.landingLagTicks = src.ll ?? 0;
+    dst.combat.passiveStacks = src.ps ?? 0;
+    dst.combat.passiveTimerTicks = src.pt ?? 0;
     dst.combat.reflectActiveTicks = src.rf;
     dst.combat.castFlashTicks = src.cf;
     dst.combat.hurtFlashTicks = src.hf;

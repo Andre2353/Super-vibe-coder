@@ -20,6 +20,11 @@ import type {
 } from '../types';
 import { applyPercentageDamage } from './DamageSystem';
 import { evaluatePlayerHurtbox } from './HurtboxSystem';
+import {
+  computePassiveIncomingModifiers,
+  computePassiveOutgoingModifiers,
+  onPassiveHitConfirmed,
+} from './PassiveSystem';
 import { countActiveProjectilesForPlayer, spawnSpecialProjectiles } from './ProjectileSystem';
 
 const SPECIAL_BUFFER_TICKS = INPUT_BUFFER_CONFIG.BUFFER_WINDOW_TICKS;
@@ -78,10 +83,16 @@ export function stepPrePhysicsSpecialStates(
       }
     }
 
+    // Strict anti-spam gate: discard buffered special presses while on cooldown
+    if (combat.specialCooldownTicks > 0) {
+      player.buffer.specialTicks = 0;
+      continue;
+    }
+
     const canStartSpecial =
       player.buffer.specialTicks > 0 &&
-      combat.specialCooldownTicks === 0 &&
       combat.hitstunTicks === 0 &&
+      combat.landingLagTicks === 0 &&
       combat.dodgeTicksRemaining === 0 &&
       combat.activeAttack === null &&
       player.physics.grabbedLedgeId === null &&
@@ -304,19 +315,40 @@ export function resolveMeleeSpecialHits(world: World): void {
       setRef.add(target.id);
 
       const special = attacker.profile.special;
-      const newDamage = applyPercentageDamage(target.combat.damage, special.damage);
+      const outgoing = computePassiveOutgoingModifiers(attacker, target);
+      const incoming = computePassiveIncomingModifiers(
+        target,
+        special.damage,
+        target.physics.grounded
+      );
+      const effectiveDamage = Math.max(
+        1,
+        Math.round(special.damage * outgoing.damageMultiplier * incoming.damageMultiplier)
+      );
+      const newDamage = applyPercentageDamage(target.combat.damage, effectiveDamage);
       target.combat.damage = newDamage;
       target.lastHitById = attacker.id;
-      attacker.stats.damageDealt += special.damage;
+      attacker.stats.damageDealt += effectiveDamage;
 
-      const launchSpeed = calculateLaunchSpeed(
-        special.baseKB,
-        newDamage,
-        special.kbScaling,
-        target.profile.weight
+      const launchSpeed =
+        calculateLaunchSpeed(
+          special.baseKB,
+          newDamage,
+          special.kbScaling,
+          target.profile.weight,
+          effectiveDamage
+        ) *
+        outgoing.kbMultiplier *
+        incoming.kbMultiplier;
+      const rawLaunchVector = calculateLaunchVector(launchSpeed, special.launchAngle, hitbox.facing);
+      const launchVector = {
+        x: rawLaunchVector.x * incoming.horizontalKbMultiplier,
+        y: rawLaunchVector.y,
+      };
+      const hitstunTicks = Math.max(
+        1,
+        Math.round(calculateHitstunTicks(launchSpeed) * incoming.hitstunMultiplier)
       );
-      const launchVector = calculateLaunchVector(launchSpeed, special.launchAngle, hitbox.facing);
-      const hitstunTicks = calculateHitstunTicks(launchSpeed);
 
       target.physics.velocity.x = launchVector.x;
       target.physics.velocity.y = launchVector.y;
@@ -334,7 +366,10 @@ export function resolveMeleeSpecialHits(world: World): void {
       target.combat.activeSpecial = null;
       target.combat.dodgeTicksRemaining = 0;
       target.combat.respawnPlatformTicks = 0;
+      target.combat.landingLagTicks = 0;
       target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
+
+      onPassiveHitConfirmed(attacker);
 
       const appliedHitstop = applyCompetitiveHitstop(
         world,
@@ -351,7 +386,7 @@ export function resolveMeleeSpecialHits(world: World): void {
         attackerId: attacker.id,
         targetId: target.id,
         attackId: 'special',
-        damageDealt: special.damage,
+        damageDealt: effectiveDamage,
         resultingDamage: newDamage,
         launchSpeed,
         launchVector,

@@ -46,7 +46,10 @@ describe('Bugfixes & Combat Rework — Attack Unlock, Elfo Buff, Specials & Semi
     expect(elfo.jumpVelocity).toBeLessThanOrEqual(-790);
     expect(elfo.groundSpeed).toBeGreaterThanOrEqual(430);
     expect(elfo.special.name).toBe('Disparo Triplo Místico');
-    expect(elfo.special.cooldownTicks).toBeLessThanOrEqual(40);
+    expect(elfo.special.cooldownTicks).toBeGreaterThanOrEqual(150);
+    expect(elfo.special.cooldownTicks).toBeLessThanOrEqual(
+      Math.min(...ROSTER_LIST.map((f) => f.special.cooldownTicks))
+    );
     expect(elfo.special.damage).toBeGreaterThanOrEqual(9);
     expect(elfo.special.baseKB).toBeGreaterThanOrEqual(290);
     expect(elfo.special.projectile?.count).toBe(3);

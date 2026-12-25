@@ -16,9 +16,15 @@ export interface SpriteStateFrame {
   sourceBBox: SourceBoundingBox;
 }
 
+export interface FighterGridCell {
+  row: number;
+  col: number;
+}
+
 export interface FighterSpriteEntry {
   id: string;
   name: string;
+  gridCell?: FighterGridCell;
   spritesheet: string;
   portrait: string;
   sheetWidth: number;
@@ -36,6 +42,7 @@ export interface FighterSpriteEntry {
 export interface SpritesManifest {
   version: string;
   source: string;
+  atlas?: string;
   sourceDimensions: {
     width: number;
     height: number;

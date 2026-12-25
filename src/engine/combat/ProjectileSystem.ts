@@ -25,6 +25,11 @@ import type {
 import { applyPercentageDamage } from './DamageSystem';
 import { evaluatePlayerActiveHitbox } from './HitboxSystem';
 import { evaluatePlayerHurtbox } from './HurtboxSystem';
+import {
+  computePassiveIncomingModifiers,
+  computePassiveOutgoingModifiers,
+  onPassiveHitConfirmed,
+} from './PassiveSystem';
 
 export const REFLECT_SPEED_MULTIPLIER = 1.25;
 export const DEFAULT_AIM_TILT_DEG = 22;
@@ -317,12 +322,28 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       }
 
       proj.hitTargets.push(target.id);
-      const newDamage = applyPercentageDamage(target.combat.damage, proj.damage);
+      const owner = world.getPlayerById(proj.ownerId);
+      const travelDist = owner
+        ? Math.hypot(
+            target.physics.position.x - owner.physics.position.x,
+            target.physics.position.y - owner.physics.position.y
+          )
+        : 0;
+      const outgoing = computePassiveOutgoingModifiers(owner, target, travelDist);
+      const incoming = computePassiveIncomingModifiers(
+        target,
+        proj.damage,
+        target.physics.grounded
+      );
+      const effectiveDamage = Math.max(
+        1,
+        Math.round(proj.damage * outgoing.damageMultiplier * incoming.damageMultiplier)
+      );
+      const newDamage = applyPercentageDamage(target.combat.damage, effectiveDamage);
       target.combat.damage = newDamage;
       target.lastHitById = proj.ownerId;
-      const owner = world.getPlayerById(proj.ownerId);
       if (owner) {
-        owner.stats.damageDealt += proj.damage;
+        owner.stats.damageDealt += effectiveDamage;
       }
 
       const facing =
@@ -333,39 +354,54 @@ export function stepProjectiles(world: World, fixedDt: number): void {
           : target.physics.facing === 1
             ? -1
             : 1;
-      const launchSpeed = calculateLaunchSpeed(
-        proj.baseKB,
-        newDamage,
-        proj.kbScaling,
-        target.profile.weight
+      const launchSpeed =
+        calculateLaunchSpeed(
+          proj.baseKB,
+          newDamage,
+          proj.kbScaling,
+          target.profile.weight,
+          effectiveDamage
+        ) *
+        outgoing.kbMultiplier *
+        incoming.kbMultiplier;
+      const rawLaunchVector = calculateLaunchVector(launchSpeed, proj.launchAngle, facing);
+      const launchVector = {
+        x: rawLaunchVector.x * incoming.horizontalKbMultiplier,
+        y: rawLaunchVector.y,
+      };
+      const hitstunTicks = Math.max(
+        1,
+        Math.round(calculateHitstunTicks(launchSpeed) * incoming.hitstunMultiplier)
       );
-      const launchVector = calculateLaunchVector(launchSpeed, proj.launchAngle, facing);
-      const hitstunTicks = calculateHitstunTicks(launchSpeed);
 
-      target.physics.velocity.x = launchVector.x;
-      target.physics.velocity.y = launchVector.y;
-      target.physics.grounded = false;
-      target.physics.groundedPlatformId = null;
-      target.physics.grabbedLedgeId = null;
-      target.physics.wallSliding = false;
-      target.physics.fastFalling = false;
+      if (!incoming.ignoreHitstun) {
+        target.physics.velocity.x = launchVector.x;
+        target.physics.velocity.y = launchVector.y;
+        target.physics.grounded = false;
+        target.physics.groundedPlatformId = null;
+        target.physics.grabbedLedgeId = null;
+        target.physics.wallSliding = false;
+        target.physics.fastFalling = false;
 
-      target.combat.lastLaunchVector = launchVector;
-      target.combat.hitstunTicks = hitstunTicks;
-      target.combat.totalHitstunTicks = hitstunTicks;
-      target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
-      target.combat.activeAttack = null;
-      target.combat.activeSpecial = null;
-      target.combat.dodgeTicksRemaining = 0;
+        target.combat.lastLaunchVector = launchVector;
+        target.combat.hitstunTicks = hitstunTicks;
+        target.combat.totalHitstunTicks = hitstunTicks;
+        target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
+        target.combat.activeAttack = null;
+        target.combat.activeSpecial = null;
+        target.combat.dodgeTicksRemaining = 0;
+      }
       target.combat.respawnPlatformTicks = 0;
+      target.combat.landingLagTicks = 0;
       target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
+
+      onPassiveHitConfirmed(owner);
 
       const baseProjHitstop =
         world.players.length > 2
           ? Math.min(HITSTOP_CONFIG.TEAM_PROJECTILE_MAX_HITSTOP_TICKS, proj.hitstopTicks)
           : proj.hitstopTicks;
 
-      // Projectiles freeze ONLY target locally (attacker is at range), unless lethal KO blow
       const appliedHitstop = applyCompetitiveHitstop(
         world,
         undefined,
@@ -381,7 +417,7 @@ export function stepProjectiles(world: World, fixedDt: number): void {
         attackerId: proj.ownerId,
         targetId: target.id,
         attackId: 'projectile',
-        damageDealt: proj.damage,
+        damageDealt: effectiveDamage,
         resultingDamage: newDamage,
         launchSpeed,
         launchVector,

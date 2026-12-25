@@ -7,6 +7,7 @@ import {
   syncPlayerActionAndSpriteStates,
 } from '../combat/CombatSystem';
 import { isPlayerInvulnerable } from '../combat/HurtboxSystem';
+import { getPassiveDefinition, stepPassivesTick } from '../combat/PassiveSystem';
 import {
   countActiveProjectilesForPlayer,
   stepProjectiles,
@@ -61,6 +62,7 @@ export function stepWorldTick(
 
   bufferCombatInputs(world, inputs);
   bufferSpecialInputs(world, inputs);
+  stepPassivesTick(world, inputs);
   stepPrePhysicsSpecialStates(world, inputs);
   stepPrePhysicsCombatStates(world, inputs);
   stepPhysicsSystem(world, inputs, fixedDt);
@@ -153,5 +155,7 @@ function buildPlayerHudSnapshot(
     activeProjectiles: countActiveProjectilesForPlayer(world, player.id),
     maxProjectiles: player.profile.special.projectile?.maxActivePerPlayer ?? 0,
     isCpu,
+    passiveName: getPassiveDefinition(player.characterId).name,
+    passiveStacks: player.combat.passiveStacks,
   };
 }

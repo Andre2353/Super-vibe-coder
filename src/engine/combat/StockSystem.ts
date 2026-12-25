@@ -1,4 +1,4 @@
-import { RESPAWN_CONFIG } from '../config/CombatConfig';
+import { RESPAWN_CONFIG, SPECIAL_COOLDOWN_CONFIG } from '../config/CombatConfig';
 import { LOCOMOTION_CONFIG } from '../config/PhysicsConfig';
 import {
   computeTeamIndexMap,
@@ -57,6 +57,12 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     player.combat.hitstunTicks = 0;
     player.combat.diWindowTicks = 0;
     player.combat.lastLaunchVector = { x: 0, y: 0 };
+    player.combat.hurtFlashTicks = 0;
+    player.combat.landingLagTicks = 0;
+    player.combat.passiveStacks = 0;
+    player.combat.passiveTimerTicks = 0;
+    player.combat.passiveCooldownTicks = 0;
+    player.physics.dashPivotTicks = 0;
     player.physics.grabbedLedgeId = null;
     player.physics.wallSliding = false;
 
@@ -146,6 +152,7 @@ function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number)
   player.physics.dropThroughTicks = 0;
   player.physics.coyoteTicks = LOCOMOTION_CONFIG.COYOTE_TIME_TICKS;
   player.physics.initialDashTicks = 0;
+  player.physics.dashPivotTicks = 0;
   player.physics.wallSliding = false;
   player.physics.wallNormalX = 0;
   player.physics.wallJumpLockoutTicks = 0;
@@ -168,6 +175,10 @@ function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number)
   player.combat.respawnPlatformTicks = RESPAWN_PLATFORM_DURATION_TICKS;
   player.combat.respawnCenter = { x: respawnPoint.x, y: respawnPoint.y };
   player.combat.hurtFlashTicks = 0;
+  player.combat.landingLagTicks = 0;
+  player.combat.passiveStacks = 0;
+  player.combat.passiveTimerTicks = 0;
+  player.combat.passiveCooldownTicks = 0;
 
   player.buffer.jumpTicks = 0;
   player.buffer.attackTicks = 0;
@@ -214,8 +225,21 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
     const prevAction = player.currentAction;
 
     if (player.combat.hitstunTicks > 0) {
-      player.currentAction = 'hitstun';
+      const launchSpeed = Math.hypot(
+        player.combat.lastLaunchVector.x,
+        player.combat.lastLaunchVector.y
+      );
+      player.currentAction =
+        launchSpeed >= SPECIAL_COOLDOWN_CONFIG.TUMBLE_LAUNCH_SPEED_THRESHOLD
+          ? 'tumble'
+          : 'hitstun';
       player.animationState = 'HURT';
+    } else if (
+      player.combat.activeSpecial !== null &&
+      player.combat.activeSpecial.tickInMove < player.profile.special.startupTicks
+    ) {
+      player.currentAction = 'special_windup';
+      player.animationState = 'ATTACK';
     } else if (player.combat.activeAttack !== null || player.combat.activeSpecial !== null) {
       player.currentAction = 'attack';
       player.animationState = 'ATTACK';
@@ -226,14 +250,31 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
       player.currentAction = 'wall_slide';
       player.animationState = 'JUMP';
     } else if (player.combat.dodgeTicksRemaining > 0) {
-      player.currentAction = 'dodge';
+      player.currentAction = player.physics.grounded ? 'dodge' : 'air_dodge';
       player.animationState = player.physics.grounded ? 'RUN' : 'JUMP';
+    } else if (player.combat.landingLagTicks > 0) {
+      player.currentAction = 'landing_lag';
+      player.animationState = 'IDLE';
     } else if (player.combat.respawnPlatformTicks > 0 && player.physics.grounded) {
       player.currentAction = 'respawn';
       player.animationState = 'IDLE';
     } else if (!player.physics.grounded) {
-      player.currentAction = player.physics.velocity.y < 0 ? 'jump' : 'fall';
+      player.currentAction =
+        player.physics.velocity.y < 0
+          ? 'jump_up'
+          : player.physics.fastFalling
+            ? 'fast_fall'
+            : 'fall';
       player.animationState = 'JUMP';
+    } else if (player.physics.dashPivotTicks > 0) {
+      player.currentAction = 'dash_pivot';
+      player.animationState = 'RUN';
+    } else if (
+      player.physics.initialDashTicks > 0 &&
+      Math.abs(player.physics.velocity.x) > LOCOMOTION_CONFIG.RUN_ANIMATION_MIN_SPEED
+    ) {
+      player.currentAction = 'dash_start';
+      player.animationState = 'RUN';
     } else if (Math.abs(player.physics.velocity.x) > LOCOMOTION_CONFIG.RUN_ANIMATION_MIN_SPEED) {
       player.currentAction = 'run';
       player.animationState = 'RUN';
