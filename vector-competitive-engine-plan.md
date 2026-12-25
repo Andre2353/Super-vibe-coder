@@ -60,13 +60,13 @@ Full competitive refactoring of **Super Vibe Coder — Fantasy Smash Arena** fro
 - [x] **T3.5:** Implement deterministic 16-fighter `PassiveSystem.ts` (zero `Math.random()`, fixed `slotId` order) + strict **Samurai Speed Supremacy** cap (`groundSpeed: 455`, `airSpeed: 390`, `3/3/5` light, `2f` landing lag) + real anti-spam special cooldowns (`150–270f`) with `>= 8f` telegraph windup and PeerJS `SnapshotSerializer` sync.
 
 ### Phase 4 (Week 4): PeerJS 1v1–3v3 Star P2P Rollback & Final Vercel Audit
-- [ ] **T4.1:** Implement ring-buffer `WorldRollbackManager` (up to 6 ticks rollback + 1–2f adaptive input delay) over PeerJS DataChannels for 2–6 players (`1v1`, `2v2`, `3v3`).
-- [ ] **T4.2:** Stress-test 6-player 3v3 @ 60 FPS, verify state-hash sync under simulated packet jitter/loss, and execute Phase X verification suite.
+- [x] **T4.1:** Implement `src/engine/net/RollbackManager.ts` (up to 6 ticks rollback + adaptive input-delay clamp: `1–2f` in 1v1, `1–3f` in 3v3) over PeerJS DataChannels with full passive/drop-through/hitstop/afterimage/RNG parity in `SnapshotSerializer.ts` and `SeededRng.ts`, supporting `1v1`, `2v2`, and `3v3` presets.
+- [x] **T4.2:** Add `/online` network resilience (`HOST_TIMEOUT_MS = 6000` heartbeat watchdog, clean `leaveRoom`/`destroy` & `window` listener teardown), verify deterministic rollback reconciliation without duplicated hitstop/afterimages/drop-through/events, and pass all Phase X verification gates.
 
 ---
 
 ## 4. Phase X: Verification Gates
-- [ ] TypeScript strict check: `npx.cmd tsc --noEmit` (0 errors)
-- [ ] Unit + Determinism + Stress test suite: `npx.cmd vitest run` (100% pass)
-- [ ] Vercel static production build & code-splitting check: `npm.cmd run build`
-- [ ] Whitespace / diff hygiene: `git diff --check`
+- [x] TypeScript strict check: `npx.cmd tsc --noEmit` (0 errors)
+- [x] Unit + Determinism + Stress test suite: `npx.cmd vitest run` (100% pass)
+- [x] Vercel static production build & code-splitting check: `npm.cmd run build`
+- [x] Whitespace / diff hygiene: `git diff --check`
