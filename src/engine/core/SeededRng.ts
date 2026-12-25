@@ -91,7 +91,14 @@ export interface HashableFighterState {
     readonly facing: -1 | 1;
     readonly jumpsRemaining: number;
     readonly wallSliding?: boolean;
+    readonly wallNormalX?: number;
     readonly grabbedLedgeId?: string | null;
+    readonly dropThroughTicks?: number;
+    readonly coyoteTicks?: number;
+    readonly dashPivotTicks?: number;
+    readonly initialDashTicks?: number;
+    readonly ledgeRegrabCount?: number;
+    readonly ledgeReleaseCooldownTicks?: number;
   };
   readonly combat: {
     readonly damage: number;
@@ -105,6 +112,7 @@ export interface HashableFighterState {
     readonly landingLagTicks?: number;
     readonly passiveStacks?: number;
     readonly passiveTimerTicks?: number;
+    readonly passiveCooldownTicks?: number;
   };
 }
 
@@ -144,9 +152,16 @@ export function computeWorldStateHash(world: HashableWorldState): number {
     h = fnv1aMixInt32(h, p.physics.facing);
     h = fnv1aMixInt32(h, p.physics.jumpsRemaining);
     h = fnv1aMixInt32(h, p.physics.wallSliding ? 1 : 0);
+    h = fnv1aMixInt32(h, p.physics.wallNormalX ?? 0);
     if (p.physics.grabbedLedgeId) {
       h = fnv1aMixString(h, p.physics.grabbedLedgeId);
     }
+    h = fnv1aMixInt32(h, p.physics.dropThroughTicks ?? 0);
+    h = fnv1aMixInt32(h, p.physics.coyoteTicks ?? 0);
+    h = fnv1aMixInt32(h, p.physics.dashPivotTicks ?? 0);
+    h = fnv1aMixInt32(h, p.physics.initialDashTicks ?? 0);
+    h = fnv1aMixInt32(h, p.physics.ledgeRegrabCount ?? 0);
+    h = fnv1aMixInt32(h, p.physics.ledgeReleaseCooldownTicks ?? 0);
     h = fnv1aMixInt32(h, Math.round(p.combat.damage * 100));
     h = fnv1aMixInt32(h, p.combat.stocks);
     h = fnv1aMixInt32(h, p.combat.hitstunTicks);
@@ -158,6 +173,7 @@ export function computeWorldStateHash(world: HashableWorldState): number {
     h = fnv1aMixInt32(h, p.combat.landingLagTicks ?? 0);
     h = fnv1aMixInt32(h, p.combat.passiveStacks ?? 0);
     h = fnv1aMixInt32(h, p.combat.passiveTimerTicks ?? 0);
+    h = fnv1aMixInt32(h, p.combat.passiveCooldownTicks ?? 0);
   }
 
   for (const proj of world.projectiles) {

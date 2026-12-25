@@ -7,6 +7,7 @@ import type {
   GameplayEvent,
   MatchOutcome,
   MatchPhase,
+  MatchPreset,
   PlayerAction,
   PlayerRuntime,
   PlayerSlot,
@@ -25,6 +26,7 @@ export interface NetLobbyState {
   guestReady: boolean;
   matchStarted: boolean;
   seed: number;
+  matchPreset?: MatchPreset;
 }
 
 export interface NetPlayerSnapshot {
@@ -38,7 +40,15 @@ export interface NetPlayerSnapshot {
   f: FacingDirection;
   g: boolean;
   ws: boolean;
+  wn?: -1 | 0 | 1;
   ldg: string | null;
+  dt?: number;
+  ct?: number;
+  dp?: number;
+  idash?: number;
+  lrc?: number;
+  lrcd?: number;
+  jmp?: number;
   d: number;
   s: number;
   act: PlayerAction;
@@ -47,10 +57,13 @@ export interface NetPlayerSnapshot {
   hs: number;
   hsl: number;
   inv: number;
+  ddg?: number;
+  dcd?: number;
   sc: number;
   ll: number;
   ps: number;
   pt: number;
+  pc?: number;
   rf: number;
   cf: number;
   hf: number;
@@ -85,6 +98,7 @@ export interface NetProjectileSnapshot {
 export interface NetWorldSnapshot {
   tick: number;
   stateHash: number;
+  rng?: number;
   phase: MatchPhase;
   outcome: MatchOutcome;
   winnerId: PlayerSlot | null;
@@ -116,6 +130,7 @@ export function captureWorldSnapshot(
   return {
     tick: world.tick,
     stateHash: world.getStateHash(),
+    rng: world.rng.getState(),
     phase: world.phase,
     outcome: world.outcome,
     winnerId: world.winnerId,
@@ -156,7 +171,15 @@ function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
     f: p.physics.facing,
     g: p.physics.grounded,
     ws: p.physics.wallSliding,
+    wn: p.physics.wallNormalX,
     ldg: p.physics.grabbedLedgeId,
+    dt: p.physics.dropThroughTicks,
+    ct: p.physics.coyoteTicks,
+    dp: p.physics.dashPivotTicks,
+    idash: p.physics.initialDashTicks,
+    lrc: p.physics.ledgeRegrabCount,
+    lrcd: p.physics.ledgeReleaseCooldownTicks,
+    jmp: p.physics.jumpsRemaining,
     d: round1(p.combat.damage),
     s: p.combat.stocks,
     act: p.currentAction,
@@ -165,10 +188,13 @@ function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
     hs: p.combat.hitstunTicks,
     hsl: p.combat.hitstopTicks,
     inv: p.combat.invulnerabilityTicks,
+    ddg: p.combat.dodgeTicksRemaining,
+    dcd: p.combat.dodgeCooldownTicks,
     sc: p.combat.specialCooldownTicks,
     ll: p.combat.landingLagTicks,
     ps: p.combat.passiveStacks,
     pt: p.combat.passiveTimerTicks,
+    pc: p.combat.passiveCooldownTicks,
     rf: p.combat.reflectActiveTicks,
     cf: p.combat.castFlashTicks,
     hf: p.combat.hurtFlashTicks,
@@ -185,6 +211,9 @@ function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
  */
 export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
   world.tick = snap.tick;
+  if (snap.rng !== undefined) {
+    world.rng.setState(snap.rng);
+  }
   world.phase = snap.phase;
   world.outcome = snap.outcome;
   world.winnerId = snap.winnerId;
@@ -218,17 +247,28 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
     dst.physics.facing = src.f;
     dst.physics.grounded = src.g;
     dst.physics.wallSliding = src.ws ?? false;
+    dst.physics.wallNormalX = src.wn ?? 0;
     dst.physics.grabbedLedgeId = src.ldg ?? null;
+    dst.physics.dropThroughTicks = src.dt ?? 0;
+    dst.physics.coyoteTicks = src.ct ?? 0;
+    dst.physics.dashPivotTicks = src.dp ?? 0;
+    dst.physics.initialDashTicks = src.idash ?? 0;
+    dst.physics.ledgeRegrabCount = src.lrc ?? 0;
+    dst.physics.ledgeReleaseCooldownTicks = src.lrcd ?? 0;
+    dst.physics.jumpsRemaining = src.jmp ?? dst.physics.jumpsRemaining;
 
     dst.combat.damage = src.d;
     dst.combat.stocks = src.s;
     dst.combat.hitstunTicks = src.hs;
     dst.combat.hitstopTicks = src.hsl ?? 0;
     dst.combat.invulnerabilityTicks = src.inv;
+    dst.combat.dodgeTicksRemaining = src.ddg ?? 0;
+    dst.combat.dodgeCooldownTicks = src.dcd ?? 0;
     dst.combat.specialCooldownTicks = src.sc;
     dst.combat.landingLagTicks = src.ll ?? 0;
     dst.combat.passiveStacks = src.ps ?? 0;
     dst.combat.passiveTimerTicks = src.pt ?? 0;
+    dst.combat.passiveCooldownTicks = src.pc ?? 0;
     dst.combat.reflectActiveTicks = src.rf;
     dst.combat.castFlashTicks = src.cf;
     dst.combat.hurtFlashTicks = src.hf;
