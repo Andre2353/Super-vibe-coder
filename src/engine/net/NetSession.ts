@@ -1,7 +1,7 @@
 import { BASTILHA_FLUTUANTE } from '../../data/arenas';
 import { DEFAULT_P1_ID, DEFAULT_P2_ID } from '../../data/roster';
 import { DEFAULT_SEED, DEFAULT_STOCKS } from '../core/World';
-import type { ArenaId } from '../types';
+import type { ArenaId, MatchPreset } from '../types';
 import {
   generateRoomCode,
   normalizeRoomCode,
@@ -9,6 +9,7 @@ import {
   type ConnectionKind,
   type INetTransport,
 } from './PeerTransport';
+import { computeAdaptiveInputDelayTicks, NET_CONFIG } from './RollbackManager';
 import type { NetLobbyState, NetMessage, NetWorldSnapshot } from './SnapshotSerializer';
 
 export type NetRole = 'none' | 'host' | 'guest';
@@ -56,6 +57,7 @@ export class NetSession {
   private pingMs: number | null = null;
   private statusMessage = 'Escolha criar uma sala ou entrar com o código SVC-XXXX.';
   private pingInterval: ReturnType<typeof setInterval> | null = null;
+  private lastRemoteActivityMs: number | null = null;
   private latestRemoteInputMask = 0;
 
   private lobby: NetLobbyState = {
@@ -68,6 +70,7 @@ export class NetSession {
     guestReady: false,
     matchStarted: false,
     seed: DEFAULT_SEED,
+    matchPreset: '1v1',
   };
 
   constructor(
@@ -96,6 +99,28 @@ export class NetSession {
     return this.latestRemoteInputMask;
   }
 
+  public getAdaptiveInputDelayTicks(playerCount: number): number {
+    return computeAdaptiveInputDelayTicks(this.pingMs, playerCount);
+  }
+
+  /**
+   * Watchdog check invoked on each ping interval (and callable directly in tests).
+   * Transitions silently dropped peers/hosts cleanly to `disconnected` after `HOST_TIMEOUT_MS`.
+   */
+  public checkHeartbeatTimeout(): boolean {
+    if (this.status !== 'lobby' && this.status !== 'playing') {
+      return false;
+    }
+    if (this.lastRemoteActivityMs === null) {
+      return false;
+    }
+    if (this.nowFn() - this.lastRemoteActivityMs >= NET_CONFIG.HOST_TIMEOUT_MS) {
+      this.handleDisconnect('Tempo esgotado: conexão com o Host/Peer perdida.');
+      return true;
+    }
+    return false;
+  }
+
   public createRoom(customCode?: string): string {
     this.stopPingLoop();
     const code = customCode ? (normalizeRoomCode(customCode) ?? generateRoomCode()) : generateRoomCode();
@@ -114,6 +139,7 @@ export class NetSession {
       guestReady: false,
       matchStarted: false,
       seed: (DEFAULT_SEED ^ Number(code.slice(4))) >>> 0,
+      matchPreset: '1v1',
     };
     this.statusMessage = `Abrindo sala ${code}...`;
     this.emitState();
@@ -125,6 +151,7 @@ export class NetSession {
         this.emitState();
       },
       onPeerConnected: () => {
+        this.lastRemoteActivityMs = this.nowFn();
         this.status = 'lobby';
         this.statusMessage = 'Jogador 2 conectado! Selecionem os lutadores e marquem Pronto.';
         this.startPingLoop();
@@ -165,6 +192,7 @@ export class NetSession {
         this.emitState();
       },
       onPeerConnected: () => {
+        this.lastRemoteActivityMs = this.nowFn();
         this.status = 'lobby';
         this.statusMessage = `Conectado à sala ${normalized}! Escolha seu lutador e marque Pronto.`;
         this.startPingLoop();
@@ -192,12 +220,14 @@ export class NetSession {
     stocks?: number;
     p1CharacterId?: string;
     hostReady?: boolean;
+    matchPreset?: MatchPreset;
   }): void {
     if (this.role !== 'host') return;
     if (patch.arenaId !== undefined) this.lobby.arenaId = patch.arenaId;
     if (patch.stocks !== undefined) this.lobby.stocks = patch.stocks;
     if (patch.p1CharacterId !== undefined) this.lobby.p1CharacterId = patch.p1CharacterId;
     if (patch.hostReady !== undefined) this.lobby.hostReady = patch.hostReady;
+    if (patch.matchPreset !== undefined) this.lobby.matchPreset = patch.matchPreset;
     this.broadcastLobbyState();
     this.emitState();
   }
@@ -261,6 +291,7 @@ export class NetSession {
 
   public leaveRoom(): void {
     this.stopPingLoop();
+    this.lastRemoteActivityMs = null;
     this.transport.destroy();
     this.role = 'none';
     this.status = 'idle';
@@ -277,10 +308,12 @@ export class NetSession {
 
   public destroy(): void {
     this.stopPingLoop();
+    this.lastRemoteActivityMs = null;
     this.transport.destroy();
   }
 
   private handleMessage(msg: NetMessage): void {
+    this.lastRemoteActivityMs = this.nowFn();
     switch (msg.type) {
       case 'lobby_sync': {
         if (this.role !== 'guest') return;
@@ -348,6 +381,7 @@ export class NetSession {
 
   private handleDisconnect(reason: string): void {
     this.stopPingLoop();
+    this.lastRemoteActivityMs = null;
     this.lobby.matchStarted = false;
     this.status = 'disconnected';
     this.statusMessage = reason;
@@ -356,6 +390,7 @@ export class NetSession {
 
   private handleError(message: string): void {
     this.stopPingLoop();
+    this.lastRemoteActivityMs = null;
     this.status = 'error';
     this.statusMessage = message;
     this.emitState();
@@ -369,8 +404,9 @@ export class NetSession {
     this.stopPingLoop();
     this.transport.send({ type: 'ping', sentAt: this.nowFn() });
     this.pingInterval = setInterval(() => {
+      if (this.checkHeartbeatTimeout()) return;
       this.transport.send({ type: 'ping', sentAt: this.nowFn() });
-    }, 1500);
+    }, NET_CONFIG.PING_INTERVAL_MS);
   }
 
   private stopPingLoop(): void {

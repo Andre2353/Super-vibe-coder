@@ -1,15 +1,17 @@
 import { ROSTER_IDS } from '../../data/roster';
+import { CpuController } from '../ai/CpuController';
 import { AudioEngine } from '../audio/AudioEngine';
 import { ParticleSystem } from '../effects/ParticleSystem';
 import { ScreenShake } from '../effects/ScreenShake';
 import {
+  createEmptyInputFrame,
   decodeInputMask,
   encodeInputMask,
   InputManager,
 } from '../input/InputManager';
 import type { NetRole, NetSession } from '../net/NetSession';
+import { RollbackManager } from '../net/RollbackManager';
 import {
-  applyWorldSnapshot,
   captureWorldSnapshot,
   type NetLobbyState,
   type NetWorldSnapshot,
@@ -26,6 +28,7 @@ import {
 } from '../types';
 import { GameLoop } from './GameLoop';
 import { buildMatchHudSnapshot, stepWorldTick } from './GameState';
+import { buildPresetFighterConfigs } from './TeamConfig';
 import { World } from './World';
 
 export interface OnlineGameEngineOptions {
@@ -55,6 +58,8 @@ export class OnlineGameEngine {
   private readonly debugRenderer: DebugRenderer;
   private readonly particles: ParticleSystem;
   private readonly screenShake: ScreenShake;
+  private readonly cpu = new CpuController();
+  private readonly rollback = new RollbackManager();
   private readonly onHudUpdate?: (snapshot: MatchHudSnapshot) => void;
 
   private prevRemoteMask = 0;
@@ -69,11 +74,16 @@ export class OnlineGameEngine {
     this.session = options.session;
     this.onHudUpdate = options.onHudUpdate;
 
+    const fighters = buildPresetFighterConfigs(
+      options.lobby.matchPreset ?? '1v1',
+      options.lobby.p1CharacterId,
+      options.lobby.p2CharacterId,
+      'off'
+    );
     this.world = new World({
       seed: options.lobby.seed,
       arenaId: options.lobby.arenaId,
-      p1CharacterId: options.lobby.p1CharacterId,
-      p2CharacterId: options.lobby.p2CharacterId,
+      fighters,
       stocks: options.lobby.stocks,
     });
     this.audio = new AudioEngine();
@@ -107,15 +117,23 @@ export class OnlineGameEngine {
 
   public resetMatch(lobby: NetLobbyState): void {
     if (this.destroyed) return;
+    const fighters = buildPresetFighterConfigs(
+      lobby.matchPreset ?? '1v1',
+      lobby.p1CharacterId,
+      lobby.p2CharacterId,
+      'off'
+    );
     this.world.reset({
       seed: lobby.seed,
       arenaId: lobby.arenaId,
-      p1CharacterId: lobby.p1CharacterId,
-      p2CharacterId: lobby.p2CharacterId,
+      fighters,
       stocks: lobby.stocks,
     });
     this.prevRemoteMask = 0;
+    this.guestTickCounter = 0;
     this.queuedHostEvents = [];
+    this.cpu.reset();
+    this.rollback.reset();
     this.particles.reset(this.world.seed ^ 0x10203040);
     this.screenShake.reset(this.world.seed ^ 0x50607080);
     this.camera.resetToArena(this.world.arena);
@@ -130,9 +148,19 @@ export class OnlineGameEngine {
 
   public applyRemoteSnapshot(snapshot: NetWorldSnapshot): void {
     if (this.destroyed || this.role !== 'guest') return;
-    applyWorldSnapshot(this.world, snapshot);
+    this.rollback.reconcileWithHostSnapshot(
+      this.world,
+      snapshot,
+      2,
+      this.guestTickCounter,
+      FIXED_DT
+    );
     this.dispatchEvents(snapshot.events);
     this.pushHudSnapshot();
+  }
+
+  public getRollbackTelemetry() {
+    return this.rollback.getTelemetry();
   }
 
   public setDebugEnabled(enabled: boolean): void {
@@ -150,6 +178,8 @@ export class OnlineGameEngine {
     this.loop.destroy();
     this.input.setDebugToggleHandler(null);
     this.input.detach();
+    this.cpu.reset();
+    this.rollback.reset();
     this.audio.destroy();
   }
 
@@ -184,7 +214,16 @@ export class OnlineGameEngine {
       const remoteP2 = decodeInputMask(remoteMask, this.prevRemoteMask);
       this.prevRemoteMask = remoteMask;
 
-      stepWorldTick(this.world, [localP1, remoteP2], fixedDt);
+      const inputs: PlayerInputFrame[] = this.world.players.map((p) => {
+        if (p.controlType === 'human' && p.humanSlot === 1) return localP1;
+        if (p.controlType === 'human' && p.humanSlot === 2) return remoteP2;
+        if (p.controlType === 'cpu') {
+          return this.cpu.computeInputFrame(this.world, p.id, p.cpuDifficulty ?? 'medium');
+        }
+        return createEmptyInputFrame();
+      });
+
+      stepWorldTick(this.world, inputs, fixedDt);
       const events = this.world.drainEvents();
       this.dispatchEvents(events);
       this.queuedHostEvents.push(...events);
@@ -204,10 +243,25 @@ export class OnlineGameEngine {
   }
 
   private stepGuestTick(): void {
-    this.guestTickCounter += 1;
     const localInput = this.consumeMergedLocalInput();
     const mask = encodeInputMask(localInput);
+    this.guestTickCounter += 1;
+    this.rollback.recordLocalInput(this.guestTickCounter, mask);
     this.session.sendGuestInput(this.guestTickCounter, mask);
+
+    if (this.world.phase === 'fighting') {
+      const neutral = createEmptyInputFrame();
+      const predictedFrames: PlayerInputFrame[] = this.world.players.map((p) => {
+        if (p.controlType === 'human' && p.humanSlot === 2) return localInput;
+        if (p.controlType === 'cpu') {
+          return this.cpu.computeInputFrame(this.world, p.id, p.cpuDifficulty ?? 'medium');
+        }
+        return neutral;
+      });
+      stepWorldTick(this.world, predictedFrames, FIXED_DT);
+      // Authoritative events arrive on Host snapshot to avoid duplicate hitstop/VFX/audio.
+      this.world.drainEvents();
+    }
   }
 
   /**
@@ -238,7 +292,7 @@ export class OnlineGameEngine {
       this.spriteRenderer,
       this.particles,
       this.debugRenderer,
-      this.role === 'guest' ? 1 : alpha,
+      alpha,
       fps,
       this.debugEnabled
     );

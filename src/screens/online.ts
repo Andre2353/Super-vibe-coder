@@ -3,7 +3,7 @@ import { ROSTER_LIST } from '../data/roster';
 import { OnlineGameEngine } from '../engine/core/OnlineGameEngine';
 import { NetSession, type NetSessionStateSnapshot } from '../engine/net/NetSession';
 import { normalizeRoomCode, type ConnectionKind } from '../engine/net/PeerTransport';
-import type { ArenaId } from '../engine/types';
+import type { ArenaId, MatchPreset } from '../engine/types';
 import { GameHUD } from '../ui/GameHUD';
 
 function formatConnectionLabel(kind: ConnectionKind): string {
@@ -18,6 +18,7 @@ export function mountOnlineScreen(
   navigate: (path: string) => void
 ): () => void {
   const cleanups: Array<() => void> = [];
+  const matchCleanups: Array<() => void> = [];
   let engine: OnlineGameEngine | null = null;
   let hud: GameHUD | null = null;
 
@@ -35,6 +36,7 @@ export function mountOnlineScreen(
     <div class="online-header__meta">
       <span class="online-pill" data-ref="conn-pill">Offline</span>
       <span class="online-pill" data-ref="ping-pill">Ping: -- ms</span>
+      <span class="online-pill" data-ref="delay-pill">Delay: 1f</span>
       <button type="button" class="arcade-btn arcade-btn--ghost arcade-btn--compact" data-action="back-home">Menu</button>
     </div>
   `;
@@ -52,9 +54,12 @@ export function mountOnlineScreen(
 
   const connPill = header.querySelector<HTMLElement>('[data-ref="conn-pill"]')!;
   const pingPill = header.querySelector<HTMLElement>('[data-ref="ping-pill"]')!;
+  const delayPill = header.querySelector<HTMLElement>('[data-ref="delay-pill"]')!;
   const backHomeBtn = header.querySelector<HTMLButtonElement>('[data-action="back-home"]')!;
 
   const teardownMatch = (): void => {
+    for (const fn of matchCleanups) fn();
+    matchCleanups.length = 0;
     hud?.destroy();
     hud = null;
     engine?.destroy();
@@ -104,6 +109,9 @@ export function mountOnlineScreen(
       connPill.dataset.ok = 'idle';
     }
     pingPill.textContent = state.pingMs !== null ? `Ping: ${state.pingMs} ms` : 'Ping: -- ms';
+    const preset = state.lobby.matchPreset ?? '1v1';
+    const playerCount = preset === '3v3' ? 6 : preset === '2v2' ? 4 : 2;
+    delayPill.textContent = `Delay: ${session.getAdaptiveInputDelayTicks(playerCount)}f`;
   };
 
   const mountMatchStage = (role: 'host' | 'guest', lobby: NetSessionStateSnapshot['lobby']): void => {
@@ -149,6 +157,10 @@ export function mountOnlineScreen(
     const unlockAudio = (): void => engine?.audio.unlock();
     window.addEventListener('keydown', unlockAudio, { once: true });
     stageView.addEventListener('pointerdown', unlockAudio, { once: true });
+    matchCleanups.push(() => {
+      window.removeEventListener('keydown', unlockAudio);
+      stageView.removeEventListener('pointerdown', unlockAudio);
+    });
 
     bar.querySelector<HTMLButtonElement>('[data-act="debug"]')?.addEventListener('click', (e) => {
       if (!engine) return;
@@ -300,6 +312,12 @@ export function mountOnlineScreen(
 
         <div class="online-panel online-panel--arena">
           <label class="online-field">
+            <span>Modo (Host)</span>
+            <select class="online-select" data-ref="preset-select" ${isHost ? '' : 'disabled'}>
+              ${(['1v1', '2v2', '3v3'] as MatchPreset[]).map((m) => `<option value="${m}" ${m === (state.lobby.matchPreset ?? '1v1') ? 'selected' : ''}>${m}</option>`).join('')}
+            </select>
+          </label>
+          <label class="online-field">
             <span>Arena (Host)</span>
             <select class="online-select" data-ref="arena-select" ${isHost ? '' : 'disabled'}>${arenaOpts}</select>
           </label>
@@ -326,6 +344,9 @@ export function mountOnlineScreen(
     });
     lobbyView.querySelector<HTMLSelectElement>('[data-ref="p2-fighter"]')?.addEventListener('change', (e) => {
       session.setGuestChoice({ p2CharacterId: (e.currentTarget as HTMLSelectElement).value });
+    });
+    lobbyView.querySelector<HTMLSelectElement>('[data-ref="preset-select"]')?.addEventListener('change', (e) => {
+      session.setHostLobbyConfig({ matchPreset: (e.currentTarget as HTMLSelectElement).value as MatchPreset });
     });
     lobbyView.querySelector<HTMLSelectElement>('[data-ref="arena-select"]')?.addEventListener('change', (e) => {
       session.setHostLobbyConfig({ arenaId: (e.currentTarget as HTMLSelectElement).value as ArenaId });
