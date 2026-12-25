@@ -16,6 +16,7 @@ import {
   resolveMeleeSpecialHits,
   stepPrePhysicsSpecialStates,
 } from '../combat/SpecialSystem';
+import { INPUT_BUFFER_CONFIG } from '../config/CombatConfig';
 import { createEmptyInputFrame } from '../input/InputManager';
 import { stepPhysicsSystem } from '../physics/PhysicsSystem';
 import {
@@ -51,7 +52,7 @@ export function stepWorldTick(
 
   world.tick += 1;
 
-  // Hitstop freezes combat/physics timers & positions while preserving newly pressed inputs
+  // Global Hitstop (8f on heavy lethal KO blows) freezes entire world while preserving inputs
   if (world.hitstopTicksRemaining > 0) {
     captureHitstopInputPresses(world, inputs);
     world.hitstopTicksRemaining -= 1;
@@ -72,24 +73,25 @@ function captureHitstopInputPresses(
   world: World,
   inputs: readonly PlayerInputFrame[]
 ): void {
+  const windowTicks = INPUT_BUFFER_CONFIG.BUFFER_WINDOW_TICKS;
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
     const input = inputs[i] ?? EMPTY_INPUT;
     if (input.jumpPressed) {
-      player.buffer.jumpTicks = 5;
+      player.buffer.jumpTicks = windowTicks;
     }
     if (input.heavyAttackPressed) {
       player.buffer.attackKind = 'heavy';
-      player.buffer.attackTicks = 5;
+      player.buffer.attackTicks = windowTicks;
     } else if (input.quickAttackPressed) {
       player.buffer.attackKind = 'quick';
-      player.buffer.attackTicks = 5;
+      player.buffer.attackTicks = windowTicks;
     }
     if (input.specialPressed) {
-      player.buffer.specialTicks = 5;
+      player.buffer.specialTicks = windowTicks;
     }
     if (input.dodgePressed) {
-      player.buffer.dodgeTicks = 5;
+      player.buffer.dodgeTicks = windowTicks;
     }
   }
 }

@@ -1,10 +1,11 @@
 import type { SpriteStateName } from '../types/manifest';
+import { SIMULATION_CONFIG } from './config/PhysicsConfig';
 
-export const FIXED_DT = 1 / 60;
-export const MAX_FRAME_TIME = 0.25;
-export const MAX_CATCHUP_STEPS = 15;
-export const CANVAS_WIDTH = 1280;
-export const CANVAS_HEIGHT = 720;
+export const FIXED_DT = SIMULATION_CONFIG.FIXED_DT;
+export const MAX_FRAME_TIME = SIMULATION_CONFIG.MAX_FRAME_DELTA_SECONDS;
+export const MAX_CATCHUP_STEPS = SIMULATION_CONFIG.MAX_CATCHUP_STEPS;
+export const CANVAS_WIDTH = SIMULATION_CONFIG.CANVAS_LOGICAL_WIDTH;
+export const CANVAS_HEIGHT = SIMULATION_CONFIG.CANVAS_LOGICAL_HEIGHT;
 
 export type PlayerSlot = 1 | 2 | 3 | 4 | 5 | 6;
 export type TeamId = 'blue' | 'red';
@@ -13,7 +14,7 @@ export type MatchPreset = '1v1' | '2v2' | '3v3';
 export type FacingDirection = -1 | 1;
 
 export interface FighterSlotConfig {
-  slotId: number; // 0..5
+  slotId: number; // 0..5 deterministic order
   characterId: string;
   team: TeamId;
   controlType: ControlType;
@@ -59,6 +60,10 @@ export interface AttackDefinition {
   hitboxSize: { width: number; height: number };
   hitstopTicks: number;
   multiHit?: boolean;
+  /** Optional forward micro-momentum burst applied when the strike begins (e.g. Samurai). */
+  attackImpulseX?: number;
+  /** Optional tick delta allowing earlier dash/jump/dodge cancel on confirmed hit. */
+  onHitCancelEarlyTicks?: number;
 }
 
 export interface HurtboxConfig {
@@ -182,6 +187,8 @@ export type PlayerAction =
   | 'run'
   | 'jump'
   | 'fall'
+  | 'wall_slide'
+  | 'ledge_hang'
   | 'attack'
   | 'dodge'
   | 'hitstun'
@@ -193,6 +200,8 @@ export interface ActiveAttackRuntime {
   attackId: AttackKind;
   tickInMove: number;
   facing: FacingDirection;
+  hitConfirmed?: boolean;
+  impulseApplied?: boolean;
 }
 
 export interface PhysicsState {
@@ -205,6 +214,15 @@ export interface PhysicsState {
   jumpsRemaining: number;
   dropThroughTicks: number;
   fastFalling: boolean;
+  coyoteTicks: number;
+  initialDashTicks: number;
+  wallSliding: boolean;
+  wallNormalX: -1 | 0 | 1;
+  wallJumpLockoutTicks: number;
+  grabbedLedgeId: string | null;
+  ledgeRegrabCount: number;
+  ledgeReleaseCooldownTicks: number;
+  ledgeTrumpStunTicks: number;
 }
 
 export interface ActiveSpecialRuntime {
@@ -218,6 +236,8 @@ export interface ActiveSpecialRuntime {
 export interface CombatState {
   damage: number;
   stocks: number;
+  /** Per-fighter local hitstop ticks (2..6f) so uninvolved fighters in 3v3 never stutter. */
+  hitstopTicks: number;
   hitstunTicks: number;
   totalHitstunTicks: number;
   diWindowTicks: number;
@@ -276,6 +296,18 @@ export interface PlatformDefinition {
   width: number;
   height: number;
   kind: PlatformKind;
+  /** Enables lateral wall-slide and wall-jump on this solid structure. */
+  wallJumpable?: boolean;
+}
+
+export type LedgeSide = 'left' | 'right';
+
+export interface LedgeAnchor {
+  id: string;
+  platformId: string;
+  position: Vector2;
+  /** 'left' = left lip of stage (hanging fighter faces +1 toward stage). */
+  side: LedgeSide;
 }
 
 export interface BlastZone {
@@ -311,7 +343,9 @@ export interface ArenaDefinition {
   worldWidth: number;
   worldHeight: number;
   cameraBounds: BlastZone;
+  cameraZoomLimits?: { min: number; max: number };
   blastZones: BlastZone;
+  abyssY?: number;
   spawnPoints: [Vector2, Vector2];
   respawnPoints: [Vector2, Vector2];
   teamSpawnPoints: {
@@ -323,6 +357,7 @@ export interface ArenaDefinition {
     red: [Vector2, Vector2, Vector2];
   };
   platforms: PlatformDefinition[];
+  ledges?: readonly LedgeAnchor[];
   palette: ArenaThemePalette;
 }
 
@@ -388,11 +423,44 @@ export type AudioEventType =
 export type GameplayEvent =
   | { type: 'match_started'; tick: number; arenaId: ArenaId }
   | { type: 'jump'; tick: number; playerId: PlayerSlot; isDoubleJump: boolean; position: Vector2 }
+  | { type: 'wall_jump'; tick: number; playerId: PlayerSlot; wallNormalX: -1 | 1; position: Vector2 }
+  | {
+      type: 'ledge_grab';
+      tick: number;
+      playerId: PlayerSlot;
+      ledgeId: string;
+      trumpedPlayerId: PlayerSlot | null;
+      position: Vector2;
+    }
   | { type: 'land'; tick: number; playerId: PlayerSlot; impactSpeed: number; position: Vector2 }
   | { type: 'dodge'; tick: number; playerId: PlayerSlot; position: Vector2; direction: FacingDirection }
-  | { type: 'attack_started'; tick: number; playerId: PlayerSlot; attackId: AttackKind; aerial: boolean; position: Vector2; facing: FacingDirection }
-  | { type: 'special_started'; tick: number; playerId: PlayerSlot; specialId: string; position: Vector2; facing: FacingDirection; sfx: 'bow_shot' | 'arcane_cast' | 'special_burst' }
-  | { type: 'projectile_spawned'; tick: number; ownerId: PlayerSlot; projectileId: number; position: Vector2; color: string; sfx: 'bow_shot' | 'arcane_cast' | 'special_burst' }
+  | {
+      type: 'attack_started';
+      tick: number;
+      playerId: PlayerSlot;
+      attackId: AttackKind;
+      aerial: boolean;
+      position: Vector2;
+      facing: FacingDirection;
+    }
+  | {
+      type: 'special_started';
+      tick: number;
+      playerId: PlayerSlot;
+      specialId: string;
+      position: Vector2;
+      facing: FacingDirection;
+      sfx: 'bow_shot' | 'arcane_cast' | 'special_burst';
+    }
+  | {
+      type: 'projectile_spawned';
+      tick: number;
+      ownerId: PlayerSlot;
+      projectileId: number;
+      position: Vector2;
+      color: string;
+      sfx: 'bow_shot' | 'arcane_cast' | 'special_burst';
+    }
   | { type: 'projectile_clashed'; tick: number; projectileId: number; position: Vector2; color: string }
   | { type: 'projectile_reflected'; tick: number; projectileId: number; newOwnerId: PlayerSlot; position: Vector2 }
   | { type: 'projectile_expired'; tick: number; projectileId: number; position: Vector2; color: string }

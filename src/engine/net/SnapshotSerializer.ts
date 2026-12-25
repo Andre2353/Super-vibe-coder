@@ -29,6 +29,7 @@ export interface NetLobbyState {
 
 export interface NetPlayerSnapshot {
   id: PlayerSlot;
+  slot: number;
   c: string;
   x: number;
   y: number;
@@ -36,12 +37,15 @@ export interface NetPlayerSnapshot {
   vy: number;
   f: FacingDirection;
   g: boolean;
+  ws: boolean;
+  ldg: string | null;
   d: number;
   s: number;
   act: PlayerAction;
   anim: SpriteStateName;
   st: number;
   hs: number;
+  hsl: number;
   inv: number;
   sc: number;
   rf: number;
@@ -71,13 +75,18 @@ export interface NetProjectileSnapshot {
   mlt: number;
 }
 
+/**
+ * Star Host-Authoritative World Snapshot supporting 1v1 up to 3v3 (2..6 ordered slots)
+ * plus a deterministic 32-bit FNV-1a stateHash for P2P rollback desync verification.
+ */
 export interface NetWorldSnapshot {
   tick: number;
+  stateHash: number;
   phase: MatchPhase;
   outcome: MatchOutcome;
   winnerId: PlayerSlot | null;
   hitstop: number;
-  players: [NetPlayerSnapshot, NetPlayerSnapshot];
+  players: NetPlayerSnapshot[];
   projectiles: NetProjectileSnapshot[];
   events: GameplayEvent[];
 }
@@ -85,7 +94,7 @@ export interface NetWorldSnapshot {
 export type NetMessage =
   | { type: 'lobby_sync'; state: NetLobbyState }
   | { type: 'guest_choice'; characterId: string; ready: boolean }
-  | { type: 'input'; tick: number; mask: number }
+  | { type: 'input'; tick: number; mask: number; slotId?: number }
   | { type: 'snapshot'; snapshot: NetWorldSnapshot }
   | { type: 'ping'; sentAt: number }
   | { type: 'pong'; sentAt: number }
@@ -100,16 +109,15 @@ export function captureWorldSnapshot(
   world: World,
   events: GameplayEvent[]
 ): NetWorldSnapshot {
+  const orderedPlayers = [...world.players].sort((a, b) => a.slotId - b.slotId);
   return {
     tick: world.tick,
+    stateHash: world.getStateHash(),
     phase: world.phase,
     outcome: world.outcome,
     winnerId: world.winnerId,
     hitstop: world.hitstopTicksRemaining,
-    players: [
-      capturePlayer(world.players[0]!),
-      capturePlayer(world.players[1]!),
-    ],
+    players: orderedPlayers.map((p) => capturePlayer(p)),
     projectiles: world.projectiles
       .filter((p) => p.active)
       .map((p) => ({
@@ -136,6 +144,7 @@ export function captureWorldSnapshot(
 function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
   return {
     id: p.id,
+    slot: p.slotId,
     c: p.characterId,
     x: round1(p.physics.position.x),
     y: round1(p.physics.position.y),
@@ -143,12 +152,15 @@ function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
     vy: round1(p.physics.velocity.y),
     f: p.physics.facing,
     g: p.physics.grounded,
+    ws: p.physics.wallSliding,
+    ldg: p.physics.grabbedLedgeId,
     d: round1(p.combat.damage),
     s: p.combat.stocks,
     act: p.currentAction,
     anim: p.animationState,
     st: p.stateTicks,
     hs: p.combat.hitstunTicks,
+    hsl: p.combat.hitstopTicks,
     inv: p.combat.invulnerabilityTicks,
     sc: p.combat.specialCooldownTicks,
     rf: p.combat.reflectActiveTicks,
@@ -162,8 +174,8 @@ function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
 }
 
 /**
- * Applies a Host-authoritative snapshot onto the Guest's local World while
- * preserving previous positions so CanvasRenderer interpolates smoothly at 60+ fps.
+ * Applies a Host-authoritative snapshot onto a Peer's local World across 2..6 fighters
+ * while preserving previous positions for smooth high-refresh-rate interpolation.
  */
 export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
   world.tick = snap.tick;
@@ -172,9 +184,10 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
   world.winnerId = snap.winnerId;
   world.hitstopTicksRemaining = snap.hitstop;
 
-  for (let i = 0; i < 2; i++) {
+  const count = Math.min(world.players.length, snap.players.length);
+  for (let i = 0; i < count; i++) {
     const src = snap.players[i]!;
-    const dst = world.players[i]!;
+    const dst = world.players.find((p) => p.slotId === src.slot) ?? world.players[i]!;
 
     if (dst.characterId !== src.c) {
       const profile = getFighterProfile(src.c);
@@ -183,7 +196,6 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
       dst.profile = profile;
     }
 
-    // Snap previousPosition on large teleports (respawn/blink) to avoid smear
     const jumpDist = Math.hypot(src.x - dst.physics.position.x, src.y - dst.physics.position.y);
     if (jumpDist > 260) {
       dst.physics.previousPosition.x = src.x;
@@ -199,10 +211,13 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
     dst.physics.velocity.y = src.vy;
     dst.physics.facing = src.f;
     dst.physics.grounded = src.g;
+    dst.physics.wallSliding = src.ws ?? false;
+    dst.physics.grabbedLedgeId = src.ldg ?? null;
 
     dst.combat.damage = src.d;
     dst.combat.stocks = src.s;
     dst.combat.hitstunTicks = src.hs;
+    dst.combat.hitstopTicks = src.hsl ?? 0;
     dst.combat.invulnerabilityTicks = src.inv;
     dst.combat.specialCooldownTicks = src.sc;
     dst.combat.reflectActiveTicks = src.rf;
@@ -212,6 +227,7 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
     dst.combat.respawnPlatformTicks = src.rp;
     dst.combat.respawnCenter.x = src.rcx;
     dst.combat.respawnCenter.y = src.rcy;
+    dst.eliminated = src.s <= 0;
 
     dst.currentAction = src.act;
     dst.animationState = src.anim;

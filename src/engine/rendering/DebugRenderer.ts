@@ -28,11 +28,18 @@ export class DebugRenderer {
     ctx.strokeRect(bz.left, bz.top, bz.right - bz.left, bz.bottom - bz.top);
     ctx.setLineDash([]);
 
-    // 2. Platforms
+    // 2. Platforms & Ledge Anchors
     for (const plat of world.arena.platforms) {
       ctx.strokeStyle = plat.kind === 'solid' ? '#e8c776' : '#44d6e8';
       ctx.lineWidth = 2;
       ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
+    }
+
+    if (world.arena.ledges) {
+      for (const ledge of world.arena.ledges) {
+        ctx.fillStyle = '#ff66d9';
+        ctx.fillRect(ledge.position.x - 5, ledge.position.y - 5, 10, 10);
+      }
     }
 
     for (const player of world.players) {

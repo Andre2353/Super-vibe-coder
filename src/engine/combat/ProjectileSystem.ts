@@ -1,3 +1,4 @@
+import { HITSTOP_CONFIG, RESPAWN_CONFIG } from '../config/CombatConfig';
 import { canTeamDamageTeam } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import {
@@ -6,6 +7,7 @@ import {
   isOutsideBlastZone,
 } from '../physics/CollisionSystem';
 import {
+  applyCompetitiveHitstop,
   calculateHitstunTicks,
   calculateLaunchSpeed,
   calculateLaunchVector,
@@ -179,7 +181,6 @@ function resolveZoneSpawnPosition(
   const targetX = player.physics.position.x + facing * distance;
   let targetY = player.physics.position.y - 26;
 
-  // Snap zone onto nearest platform surface beneath targetX when possible
   for (const plat of world.arena.platforms) {
     if (targetX >= plat.x && targetX <= plat.x + plat.width) {
       if (Math.abs(plat.y - player.physics.position.y) <= 130) {
@@ -195,8 +196,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
   if (world.projectiles.length === 0) {
     return;
   }
-
-  let maxHitstop = 0;
 
   for (const proj of world.projectiles) {
     if (!proj.active) continue;
@@ -217,7 +216,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       continue;
     }
 
-    // 1. Homing soft turn toward nearest living enemy
     if (proj.archetype === 'homing') {
       const homingTarget = findHomingTarget(world, proj);
       if (homingTarget) {
@@ -225,14 +223,12 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       }
     }
 
-    // 2. Ballistic gravity & integration
     if (proj.gravity !== 0) {
       proj.velocity.y += proj.gravity * fixedDt;
     }
     proj.position.x += proj.velocity.x * fixedDt;
     proj.position.y += proj.velocity.y * fixedDt;
 
-    // 3. Zone periodic multi-hit reset
     if (proj.archetype === 'zone') {
       proj.zoneTickCounter += 1;
       if (proj.zoneTickCounter >= proj.tickInterval) {
@@ -241,7 +237,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       }
     }
 
-    // 4. Blast zone or solid platform impact
     if (isOutsideBlastZone(proj.position, world.arena.blastZones)) {
       proj.active = false;
       continue;
@@ -259,7 +254,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       continue;
     }
 
-    // 5. Evaluate interactions against all living fighters respecting team & friendlyFire
     for (const target of world.players) {
       if (!proj.active) break;
       if (target.id === proj.ownerId || target.currentAction === 'ko' || target.eliminated) {
@@ -281,7 +275,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
         expandedHurt
       );
 
-      // 5a. Shield Reflection (only reflects enemy projectiles -> converts to defender's team)
       if (hitsTarget && isEnemy && target.combat.reflectActiveTicks > 0 && proj.archetype !== 'zone') {
         proj.ownerId = target.id;
         proj.ownerTeam = target.team;
@@ -304,7 +297,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
         continue;
       }
 
-      // 5b. Melee Clash (light clashable projectiles destroyed by enemy melee hitbox)
       if (proj.clashable && isEnemy) {
         const oppHitbox = evaluatePlayerActiveHitbox(target);
         if (oppHitbox && intersectsAABB(getProjectileAABB(proj), oppHitbox.current)) {
@@ -320,7 +312,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
         }
       }
 
-      // 5c. Hurtbox Hit Resolution (Swept anti-tunneling)
       if (!hitsTarget || hurt.invulnerable || proj.hitTargets.includes(target.id)) {
         continue;
       }
@@ -355,6 +346,8 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       target.physics.velocity.y = launchVector.y;
       target.physics.grounded = false;
       target.physics.groundedPlatformId = null;
+      target.physics.grabbedLedgeId = null;
+      target.physics.wallSliding = false;
       target.physics.fastFalling = false;
 
       target.combat.lastLaunchVector = launchVector;
@@ -365,11 +358,22 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       target.combat.activeSpecial = null;
       target.combat.dodgeTicksRemaining = 0;
       target.combat.respawnPlatformTicks = 0;
-      target.combat.hurtFlashTicks = 8;
+      target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
 
-      const appliedHitstop =
-        world.players.length > 2 ? Math.min(2, proj.hitstopTicks) : proj.hitstopTicks;
-      maxHitstop = Math.max(maxHitstop, appliedHitstop);
+      const baseProjHitstop =
+        world.players.length > 2
+          ? Math.min(HITSTOP_CONFIG.TEAM_PROJECTILE_MAX_HITSTOP_TICKS, proj.hitstopTicks)
+          : proj.hitstopTicks;
+
+      // Projectiles freeze ONLY target locally (attacker is at range), unless lethal KO blow
+      const appliedHitstop = applyCompetitiveHitstop(
+        world,
+        undefined,
+        target,
+        baseProjHitstop,
+        launchSpeed,
+        true
+      );
 
       world.emitEvent({
         type: 'hit_landed',
@@ -381,7 +385,7 @@ export function stepProjectiles(world: World, fixedDt: number): void {
         resultingDamage: newDamage,
         launchSpeed,
         launchVector,
-        hitstopTicks: proj.hitstopTicks,
+        hitstopTicks: appliedHitstop,
         contactPoint: { x: proj.position.x, y: proj.position.y },
       });
 
@@ -391,11 +395,6 @@ export function stepProjectiles(world: World, fixedDt: number): void {
     }
   }
 
-  if (maxHitstop > 0) {
-    world.hitstopTicksRemaining = Math.max(world.hitstopTicksRemaining, maxHitstop);
-  }
-
-  // Compact inactive projectiles deterministically
   world.projectiles = world.projectiles.filter((p) => p.active);
 }
 
@@ -406,7 +405,6 @@ function findHomingTarget(world: World, proj: ProjectileRuntime): PlayerRuntime 
     if (candidate.id === proj.ownerId || candidate.currentAction === 'ko' || candidate.eliminated) {
       continue;
     }
-    // Homing projectiles ALWAYS target enemies (never lock onto allies even with friendlyFire)
     if (candidate.team === proj.ownerTeam) {
       continue;
     }

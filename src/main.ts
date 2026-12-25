@@ -4,7 +4,6 @@ import './styles/game.css';
 import './styles/online.css';
 import { mountGameTest } from './screens/game-test';
 import { mountHomeShell } from './screens/home-shell';
-import { mountOnlineScreen } from './screens/online';
 import { mountSpriteCheck } from './screens/sprite-check';
 
 const appRoot = document.querySelector<HTMLElement>('#app');
@@ -14,8 +13,12 @@ if (!appRoot) {
 }
 
 let unmountCurrentScreen: (() => void) | null = null;
+let routeGeneration = 0;
 
 function renderRoute(pathname: string): void {
+  routeGeneration += 1;
+  const activeGeneration = routeGeneration;
+
   if (unmountCurrentScreen) {
     unmountCurrentScreen();
     unmountCurrentScreen = null;
@@ -37,7 +40,13 @@ function renderRoute(pathname: string): void {
 
   if (normalized === '/online') {
     document.title = 'Multiplayer Online / LAN — Super Vibe Coder';
-    unmountCurrentScreen = mountOnlineScreen(appRoot!, navigate);
+    // Lazy-load PeerJS /online chunk so initial Vercel cold start stays minimal
+    void import('./screens/online').then(({ mountOnlineScreen }) => {
+      if (activeGeneration !== routeGeneration) {
+        return;
+      }
+      unmountCurrentScreen = mountOnlineScreen(appRoot!, navigate);
+    });
     return;
   }
 

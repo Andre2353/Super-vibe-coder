@@ -1,12 +1,12 @@
 /**
- * Deterministic 32-bit PRNG (Mulberry32).
- * Used across authoritative combat simulation and seeded procedural effects
+ * Deterministic 32-bit PRNG (Mulberry32) + FNV-1a 32-bit WorldState Checksum.
+ * Used across authoritative combat simulation, AI decisions, and P2P rollback verification
  * so Math.random() is never invoked in gameplay logic.
  */
 export class SeededRng {
   private state: number;
 
-  constructor(seed: number) {
+  public constructor(seed: number) {
     this.state = (seed >>> 0) || 0x6d2b79f5;
   }
 
@@ -25,12 +25,26 @@ export class SeededRng {
     return this.next() * 2 - 1;
   }
 
+  public nextBool(probability = 0.5): boolean {
+    return this.next() < probability;
+  }
+
   public nextInt(minInclusive: number, maxInclusive: number): number {
     const span = maxInclusive - minInclusive + 1;
     if (span <= 1) {
       return minInclusive;
     }
     return minInclusive + Math.floor(this.next() * span);
+  }
+
+  public clone(): SeededRng {
+    const copy = new SeededRng(1);
+    copy.setState(this.state);
+    return copy;
+  }
+
+  public fork(salt: number): SeededRng {
+    return new SeededRng((this.state ^ (salt >>> 0)) >>> 0);
   }
 
   public getState(): number {
@@ -40,4 +54,113 @@ export class SeededRng {
   public setState(state: number): void {
     this.state = (state >>> 0) || 0x6d2b79f5;
   }
+}
+
+export const FNV1A_32_OFFSET = 0x811c9dc5;
+const FNV1A_32_PRIME = 0x01000193;
+
+export function fnv1aMixInt32(hash: number, value: number): number {
+  let h = hash >>> 0;
+  const v = value | 0;
+  h ^= v & 0xff;
+  h = Math.imul(h, FNV1A_32_PRIME) >>> 0;
+  h ^= (v >>> 8) & 0xff;
+  h = Math.imul(h, FNV1A_32_PRIME) >>> 0;
+  h ^= (v >>> 16) & 0xff;
+  h = Math.imul(h, FNV1A_32_PRIME) >>> 0;
+  h ^= (v >>> 24) & 0xff;
+  return Math.imul(h, FNV1A_32_PRIME) >>> 0;
+}
+
+export function fnv1aMixString(hash: number, text: string): number {
+  let h = hash >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i) & 0xff;
+    h = Math.imul(h, FNV1A_32_PRIME) >>> 0;
+  }
+  return h;
+}
+
+export interface HashableFighterState {
+  readonly slotId: number;
+  readonly eliminated: boolean;
+  readonly physics: {
+    readonly position: { readonly x: number; readonly y: number };
+    readonly velocity: { readonly x: number; readonly y: number };
+    readonly grounded: boolean;
+    readonly facing: -1 | 1;
+    readonly jumpsRemaining: number;
+    readonly wallSliding?: boolean;
+    readonly grabbedLedgeId?: string | null;
+  };
+  readonly combat: {
+    readonly damage: number;
+    readonly stocks: number;
+    readonly hitstunTicks: number;
+    readonly hitstopTicks?: number;
+    readonly invulnerabilityTicks: number;
+    readonly dodgeTicksRemaining: number;
+    readonly dodgeCooldownTicks: number;
+  };
+}
+
+export interface HashableWorldState {
+  readonly tick: number;
+  readonly hitstopTicksRemaining: number;
+  readonly rng: { readonly getState: () => number };
+  readonly players: readonly HashableFighterState[];
+  readonly projectiles: readonly {
+    readonly id: number;
+    readonly active: boolean;
+    readonly position: { readonly x: number; readonly y: number };
+    readonly velocity: { readonly x: number; readonly y: number };
+    readonly lifeTicks: number;
+  }[];
+}
+
+/**
+ * Computes a deterministic 32-bit FNV-1a state hash across tick, PRNG, sorted fighter slots,
+ * and active projectiles. Any 1-bit divergence in P2P rollback or replay tests alters this hash.
+ */
+export function computeWorldStateHash(world: HashableWorldState): number {
+  let h = FNV1A_32_OFFSET;
+  h = fnv1aMixInt32(h, world.tick);
+  h = fnv1aMixInt32(h, world.hitstopTicksRemaining);
+  h = fnv1aMixInt32(h, world.rng.getState());
+
+  const orderedPlayers = [...world.players].sort((a, b) => a.slotId - b.slotId);
+  for (const p of orderedPlayers) {
+    h = fnv1aMixInt32(h, p.slotId);
+    h = fnv1aMixInt32(h, p.eliminated ? 1 : 0);
+    h = fnv1aMixInt32(h, Math.round(p.physics.position.x * 100));
+    h = fnv1aMixInt32(h, Math.round(p.physics.position.y * 100));
+    h = fnv1aMixInt32(h, Math.round(p.physics.velocity.x * 100));
+    h = fnv1aMixInt32(h, Math.round(p.physics.velocity.y * 100));
+    h = fnv1aMixInt32(h, p.physics.grounded ? 1 : 0);
+    h = fnv1aMixInt32(h, p.physics.facing);
+    h = fnv1aMixInt32(h, p.physics.jumpsRemaining);
+    h = fnv1aMixInt32(h, p.physics.wallSliding ? 1 : 0);
+    if (p.physics.grabbedLedgeId) {
+      h = fnv1aMixString(h, p.physics.grabbedLedgeId);
+    }
+    h = fnv1aMixInt32(h, Math.round(p.combat.damage * 100));
+    h = fnv1aMixInt32(h, p.combat.stocks);
+    h = fnv1aMixInt32(h, p.combat.hitstunTicks);
+    h = fnv1aMixInt32(h, p.combat.hitstopTicks ?? 0);
+    h = fnv1aMixInt32(h, p.combat.invulnerabilityTicks);
+    h = fnv1aMixInt32(h, p.combat.dodgeTicksRemaining);
+    h = fnv1aMixInt32(h, p.combat.dodgeCooldownTicks);
+  }
+
+  for (const proj of world.projectiles) {
+    if (!proj.active) continue;
+    h = fnv1aMixInt32(h, proj.id);
+    h = fnv1aMixInt32(h, Math.round(proj.position.x * 100));
+    h = fnv1aMixInt32(h, Math.round(proj.position.y * 100));
+    h = fnv1aMixInt32(h, Math.round(proj.velocity.x * 100));
+    h = fnv1aMixInt32(h, Math.round(proj.velocity.y * 100));
+    h = fnv1aMixInt32(h, proj.lifeTicks);
+  }
+
+  return h >>> 0;
 }

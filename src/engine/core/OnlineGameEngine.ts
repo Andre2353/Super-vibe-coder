@@ -256,6 +256,19 @@ export class OnlineGameEngine {
           this.audio.play(ev.isDoubleJump ? 'double_jump' : 'jump');
           break;
         }
+        case 'wall_jump': {
+          const p = this.world.players[ev.playerId - 1];
+          if (p) {
+            this.particles.spawnJumpBurst(ev.position, true, p.profile.accentColor);
+          }
+          this.audio.play('double_jump');
+          break;
+        }
+        case 'ledge_grab': {
+          this.particles.spawnLandDust(ev.position, 220);
+          this.audio.play('landing');
+          break;
+        }
         case 'land':
           if (ev.impactSpeed > 150) {
             this.particles.spawnLandDust(ev.position, ev.impactSpeed);

@@ -1,8 +1,10 @@
+import { INPUT_BUFFER_CONFIG, RESPAWN_CONFIG } from '../config/CombatConfig';
 import { canTeamDamageTeam, findNearestLivingEnemy } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import { createEmptyInputFrame } from '../input/InputManager';
 import { sweptAABBIntersects } from '../physics/CollisionSystem';
 import {
+  applyCompetitiveHitstop,
   calculateHitstunTicks,
   calculateLaunchSpeed,
   calculateLaunchVector,
@@ -20,7 +22,7 @@ import { applyPercentageDamage } from './DamageSystem';
 import { evaluatePlayerHurtbox } from './HurtboxSystem';
 import { countActiveProjectilesForPlayer, spawnSpecialProjectiles } from './ProjectileSystem';
 
-const SPECIAL_BUFFER_TICKS = 5;
+const SPECIAL_BUFFER_TICKS = INPUT_BUFFER_CONFIG.BUFFER_WINDOW_TICKS;
 const EMPTY_INPUT = createEmptyInputFrame();
 
 export function bufferSpecialInputs(
@@ -30,7 +32,7 @@ export function bufferSpecialInputs(
   for (let i = 0; i < world.players.length; i++) {
     const player = world.players[i]!;
     const input = inputs[i] ?? EMPTY_INPUT;
-    if (player.buffer.specialTicks > 0) {
+    if (player.combat.hitstopTicks === 0 && player.buffer.specialTicks > 0) {
       player.buffer.specialTicks -= 1;
     }
     if (input.specialPressed) {
@@ -48,11 +50,15 @@ export function stepPrePhysicsSpecialStates(
     const opponent = findNearestLivingEnemy(world.players, player, world.friendlyFire);
     const input = inputs[i] ?? EMPTY_INPUT;
 
-    if (player.currentAction === 'ko') {
+    if (player.currentAction === 'ko' || player.eliminated) {
       continue;
     }
 
     const combat = player.combat;
+    if (combat.hitstopTicks > 0) {
+      continue;
+    }
+
     if (combat.specialCooldownTicks > 0) {
       combat.specialCooldownTicks -= 1;
     }
@@ -64,7 +70,6 @@ export function stepPrePhysicsSpecialStates(
     }
 
     if (combat.activeSpecial) {
-      // Never allow special to remain stuck while in hitstun or dodge
       if (combat.hitstunTicks > 0 || combat.dodgeTicksRemaining > 0) {
         combat.activeSpecial = null;
       } else {
@@ -78,7 +83,9 @@ export function stepPrePhysicsSpecialStates(
       combat.specialCooldownTicks === 0 &&
       combat.hitstunTicks === 0 &&
       combat.dodgeTicksRemaining === 0 &&
-      combat.activeAttack === null;
+      combat.activeAttack === null &&
+      player.physics.grabbedLedgeId === null &&
+      player.physics.ledgeTrumpStunTicks === 0;
 
     if (!canStartSpecial) {
       continue;
@@ -103,7 +110,6 @@ function startPlayerSpecial(
   if (moveAxis !== 0) {
     player.physics.facing = moveAxis > 0 ? 1 : -1;
   } else if (opponent) {
-    // Auto-face nearest enemy both on ground AND in midair so specials never fire backwards
     const dx = opponent.physics.position.x - player.physics.position.x;
     if (Math.abs(dx) > 2) {
       player.physics.facing = dx >= 0 ? 1 : -1;
@@ -148,13 +154,11 @@ function advanceActiveSpecial(world: World, player: PlayerRuntime): void {
   const special = player.profile.special;
   active.tickInMove += 1;
 
-  // Trigger special effect on startup completion
   if (!active.fired && active.tickInMove >= special.startupTicks) {
     active.fired = true;
     executeSpecialPayload(world, player, active.facing, active.aimY);
   }
 
-  // Sustain dash momentum during active frames for dash/shield specials
   if (
     (special.behavior === 'dash_attack' || special.behavior === 'shield_dash') &&
     active.tickInMove >= special.startupTicks &&
@@ -167,7 +171,6 @@ function advanceActiveSpecial(world: World, player: PlayerRuntime): void {
     }
   }
 
-  // Leap Slam (Ogro): leap upward first half, then SLAM violently downward!
   if (special.behavior === 'leap_slam') {
     const slamTick = special.startupTicks + Math.floor(special.activeTicks * 0.45);
     if (active.tickInMove === slamTick && !player.physics.grounded) {
@@ -210,7 +213,6 @@ function executeSpecialPayload(
     let targetX = player.physics.position.x + facing * blink;
     let targetY = player.physics.position.y;
 
-    // Ambush lock: if an enemy is within 340px, blink right behind them and face them!
     if (enemy) {
       const dist = Math.hypot(
         enemy.physics.position.x - player.physics.position.x,
@@ -269,10 +271,8 @@ export function evaluateActiveSpecialHitbox(
 }
 
 export function resolveMeleeSpecialHits(world: World): void {
-  let maxHitstop = 0;
-
   for (const attacker of world.players) {
-    if (attacker.currentAction === 'ko') continue;
+    if (attacker.currentAction === 'ko' || attacker.combat.hitstopTicks > 0) continue;
     const hitbox = evaluateActiveSpecialHitbox(attacker);
     if (!hitbox) continue;
 
@@ -322,6 +322,8 @@ export function resolveMeleeSpecialHits(world: World): void {
       target.physics.velocity.y = launchVector.y;
       target.physics.grounded = false;
       target.physics.groundedPlatformId = null;
+      target.physics.grabbedLedgeId = null;
+      target.physics.wallSliding = false;
       target.physics.fastFalling = false;
 
       target.combat.lastLaunchVector = launchVector;
@@ -332,9 +334,16 @@ export function resolveMeleeSpecialHits(world: World): void {
       target.combat.activeSpecial = null;
       target.combat.dodgeTicksRemaining = 0;
       target.combat.respawnPlatformTicks = 0;
-      target.combat.hurtFlashTicks = 8;
+      target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
 
-      maxHitstop = Math.max(maxHitstop, special.hitstopTicks);
+      const appliedHitstop = applyCompetitiveHitstop(
+        world,
+        attacker,
+        target,
+        special.hitstopTicks,
+        launchSpeed,
+        true
+      );
 
       world.emitEvent({
         type: 'hit_landed',
@@ -346,16 +355,12 @@ export function resolveMeleeSpecialHits(world: World): void {
         resultingDamage: newDamage,
         launchSpeed,
         launchVector,
-        hitstopTicks: special.hitstopTicks,
+        hitstopTicks: appliedHitstop,
         contactPoint: {
           x: (hitbox.current.x + hitbox.current.width * 0.5 + hurt.current.x + hurt.current.width * 0.5) * 0.5,
           y: (hitbox.current.y + hitbox.current.height * 0.5 + hurt.current.y + hurt.current.height * 0.5) * 0.5,
         },
       });
     }
-  }
-
-  if (maxHitstop > 0) {
-    world.hitstopTicksRemaining = Math.max(world.hitstopTicksRemaining, maxHitstop);
   }
 }

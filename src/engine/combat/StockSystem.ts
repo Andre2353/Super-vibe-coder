@@ -1,3 +1,5 @@
+import { RESPAWN_CONFIG } from '../config/CombatConfig';
+import { LOCOMOTION_CONFIG } from '../config/PhysicsConfig';
 import {
   computeTeamIndexMap,
   findNearestLivingEnemy,
@@ -7,13 +9,12 @@ import type { World } from '../core/World';
 import { isOutsideBlastZone } from '../physics/CollisionSystem';
 import type { PlayerRuntime, Vector2 } from '../types';
 
-export const RESPAWN_INVULNERABILITY_TICKS = 120; // 2.0s at 60 Hz
-export const RESPAWN_PLATFORM_DURATION_TICKS = 180; // 3.0s max at 60 Hz
+export const RESPAWN_INVULNERABILITY_TICKS = RESPAWN_CONFIG.INVULNERABILITY_TICKS;
+export const RESPAWN_PLATFORM_DURATION_TICKS = RESPAWN_CONFIG.PLATFORM_DURATION_TICKS;
 
 /**
  * Evaluates Blast Zone eliminations, KO attribution, stock removal, staggered team
- * respawns with 120-tick invulnerability, and Team Victory condition (match ends
- * only when ALL fighters of a team reach 0 stocks).
+ * respawns with 120-tick invulnerability, and Team Victory condition.
  */
 export function resolveBlastZonesAndMatchOutcome(world: World): void {
   const bz = world.arena.blastZones;
@@ -38,7 +39,6 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     const koPos = { x: player.physics.position.x, y: player.physics.position.y };
     const blastDir = computeInwardBlastDirection(koPos, bz);
 
-    // Credit KO to last attacker (if enemy)
     if (player.lastHitById !== null) {
       const killer = world.getPlayerById(player.lastHitById);
       if (killer && killer.team !== player.team) {
@@ -48,6 +48,7 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     }
 
     player.combat.stocks = Math.max(0, player.combat.stocks - 1);
+    player.combat.hitstopTicks = 0;
     player.combat.activeAttack = null;
     player.combat.activeSpecial = null;
     player.combat.reflectActiveTicks = 0;
@@ -56,6 +57,8 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     player.combat.hitstunTicks = 0;
     player.combat.diWindowTicks = 0;
     player.combat.lastLaunchVector = { x: 0, y: 0 };
+    player.physics.grabbedLedgeId = null;
+    player.physics.wallSliding = false;
 
     world.emitEvent({
       type: 'ko',
@@ -141,6 +144,15 @@ function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number)
   player.physics.groundedPlatformId = `respawn_p${player.id}`;
   player.physics.fastFalling = false;
   player.physics.dropThroughTicks = 0;
+  player.physics.coyoteTicks = LOCOMOTION_CONFIG.COYOTE_TIME_TICKS;
+  player.physics.initialDashTicks = 0;
+  player.physics.wallSliding = false;
+  player.physics.wallNormalX = 0;
+  player.physics.wallJumpLockoutTicks = 0;
+  player.physics.grabbedLedgeId = null;
+  player.physics.ledgeRegrabCount = 0;
+  player.physics.ledgeReleaseCooldownTicks = 0;
+  player.physics.ledgeTrumpStunTicks = 0;
   player.physics.jumpsRemaining = player.profile.maxJumps;
   player.physics.facing = nearestEnemy
     ? nearestEnemy.physics.position.x >= respawnPoint.x
@@ -151,6 +163,7 @@ function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number)
       : -1;
 
   player.combat.damage = 0;
+  player.combat.hitstopTicks = 0;
   player.combat.invulnerabilityTicks = RESPAWN_INVULNERABILITY_TICKS;
   player.combat.respawnPlatformTicks = RESPAWN_PLATFORM_DURATION_TICKS;
   player.combat.respawnCenter = { x: respawnPoint.x, y: respawnPoint.y };
@@ -194,6 +207,10 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
       continue;
     }
 
+    if (player.combat.hitstopTicks > 0) {
+      continue;
+    }
+
     const prevAction = player.currentAction;
 
     if (player.combat.hitstunTicks > 0) {
@@ -202,6 +219,12 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
     } else if (player.combat.activeAttack !== null || player.combat.activeSpecial !== null) {
       player.currentAction = 'attack';
       player.animationState = 'ATTACK';
+    } else if (player.physics.grabbedLedgeId !== null) {
+      player.currentAction = 'ledge_hang';
+      player.animationState = 'JUMP';
+    } else if (player.physics.wallSliding) {
+      player.currentAction = 'wall_slide';
+      player.animationState = 'JUMP';
     } else if (player.combat.dodgeTicksRemaining > 0) {
       player.currentAction = 'dodge';
       player.animationState = player.physics.grounded ? 'RUN' : 'JUMP';
@@ -211,7 +234,7 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
     } else if (!player.physics.grounded) {
       player.currentAction = player.physics.velocity.y < 0 ? 'jump' : 'fall';
       player.animationState = 'JUMP';
-    } else if (Math.abs(player.physics.velocity.x) > 22) {
+    } else if (Math.abs(player.physics.velocity.x) > LOCOMOTION_CONFIG.RUN_ANIMATION_MIN_SPEED) {
       player.currentAction = 'run';
       player.animationState = 'RUN';
     } else {

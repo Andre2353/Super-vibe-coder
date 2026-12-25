@@ -1,8 +1,14 @@
+import {
+  INPUT_BUFFER_CONFIG,
+  RESPAWN_CONFIG,
+  SAMURAI_BALANCE_CONFIG,
+} from '../config/CombatConfig';
 import { canTeamDamageTeam, findNearestLivingEnemy } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import { createEmptyInputFrame } from '../input/InputManager';
 import { sweptAABBIntersects } from '../physics/CollisionSystem';
 import {
+  applyCompetitiveHitstop,
   calculateHitstunTicks,
   calculateLaunchSpeed,
   calculateLaunchVector,
@@ -35,7 +41,7 @@ export {
   syncPlayerActionAndSpriteStates,
 };
 
-export const INPUT_BUFFER_WINDOW_TICKS = 5;
+export const INPUT_BUFFER_WINDOW_TICKS = INPUT_BUFFER_CONFIG.BUFFER_WINDOW_TICKS;
 
 interface PendingHitResolution {
   attacker: PlayerRuntime;
@@ -55,9 +61,12 @@ export function bufferCombatInputs(
     const input = inputs[i] ?? EMPTY_INPUT;
     const buf = player.buffer;
 
-    if (buf.jumpTicks > 0) buf.jumpTicks -= 1;
-    if (buf.attackTicks > 0) buf.attackTicks -= 1;
-    if (buf.dodgeTicks > 0) buf.dodgeTicks -= 1;
+    // Do not decay buffered actions while frozen in local pair hitstop
+    if (player.combat.hitstopTicks === 0) {
+      if (buf.jumpTicks > 0) buf.jumpTicks -= 1;
+      if (buf.attackTicks > 0) buf.attackTicks -= 1;
+      if (buf.dodgeTicks > 0) buf.dodgeTicks -= 1;
+    }
 
     if (input.jumpPressed) {
       buf.jumpTicks = INPUT_BUFFER_WINDOW_TICKS;
@@ -84,11 +93,18 @@ export function stepPrePhysicsCombatStates(
     const opponent = findNearestLivingEnemy(world.players, player, world.friendlyFire);
     const input = inputs[i] ?? EMPTY_INPUT;
 
-    if (player.currentAction === 'ko') {
+    if (player.currentAction === 'ko' || player.eliminated) {
       continue;
     }
 
     const combat = player.combat;
+
+    // Local Pair Hitstop freezes combat timers only for the involved fighters
+    if (combat.hitstopTicks > 0) {
+      continue;
+    }
+
+    const isSamurai = player.characterId === SAMURAI_BALANCE_CONFIG.CHARACTER_ID;
 
     if (combat.invulnerabilityTicks > 0) {
       combat.invulnerabilityTicks -= 1;
@@ -117,31 +133,72 @@ export function stepPrePhysicsCombatStates(
       if (inDodgeIframes && combat.invulnerabilityTicks < 1) {
         combat.invulnerabilityTicks = 1;
       }
-      // Always guarantee activeAttack cannot freeze if a dodge overlaps
       combat.activeAttack = null;
-      continue;
+
+      // Samurai fluidity advantage: early actionable exit out of dodge tail into attack or jump
+      const canSamuraiEarlyExit =
+        isSamurai &&
+        !inDodgeIframes &&
+        combat.dodgeTicksRemaining <= SAMURAI_BALANCE_CONFIG.POST_DODGE_ACTIONABLE_EARLY_TICKS &&
+        (player.buffer.attackTicks > 0 || player.buffer.jumpTicks > 0);
+
+      if (canSamuraiEarlyExit) {
+        combat.dodgeTicksRemaining = 0;
+      } else {
+        continue;
+      }
     }
 
     if (combat.activeAttack) {
       combat.activeAttack.tickInMove += 1;
       const def = player.profile.attacks[combat.activeAttack.attackId];
       const totalTicks = getAttackTotalTicks(def);
-      const inLateRecovery =
-        combat.activeAttack.tickInMove >= def.startupTicks + def.activeTicks + Math.ceil(def.recoveryTicks * 0.5);
+
+      const baseCancelTick =
+        def.startupTicks +
+        def.activeTicks +
+        Math.ceil(
+          def.recoveryTicks *
+            (isSamurai
+              ? SAMURAI_BALANCE_CONFIG.SAMURAI_RECOVERY_CANCEL_RATIO
+              : SAMURAI_BALANCE_CONFIG.DEFAULT_RECOVERY_DODGE_CANCEL_RATIO)
+        );
+      const earlyHitBonus =
+        combat.activeAttack.hitConfirmed
+          ? def.onHitCancelEarlyTicks ??
+            (isSamurai ? SAMURAI_BALANCE_CONFIG.ON_HIT_CANCEL_EARLY_TICKS : 0)
+          : 0;
+      const cancelUnlockTick = Math.max(
+        def.startupTicks + def.activeTicks,
+        baseCancelTick - earlyHitBonus
+      );
+      const inCancelWindow = combat.activeAttack.tickInMove >= cancelUnlockTick;
 
       if (combat.activeAttack.tickInMove >= totalTicks || combat.activeAttack.tickInMove > 45) {
         combat.activeAttack = null;
-      } else if (inLateRecovery && player.buffer.dodgeTicks > 0 && combat.dodgeCooldownTicks === 0) {
-        // Allow crisp dodge-cancel during late recovery so attacks never feel stuck
+      } else if (inCancelWindow && player.buffer.dodgeTicks > 0 && combat.dodgeCooldownTicks === 0) {
         combat.activeAttack = null;
         startPlayerDodge(world, player, input);
         continue;
+      } else if (
+        isSamurai &&
+        combat.activeAttack.hitConfirmed &&
+        inCancelWindow &&
+        (player.buffer.jumpTicks > 0 || input.left || input.right)
+      ) {
+        // Samurai Iai Dash/Jump Cancel on confirmed hit
+        combat.activeAttack = null;
       } else {
         continue;
       }
     }
 
-    if (combat.hitstunTicks > 0 || combat.activeSpecial !== null) {
+    if (
+      combat.hitstunTicks > 0 ||
+      combat.activeSpecial !== null ||
+      player.physics.grabbedLedgeId !== null ||
+      player.physics.ledgeTrumpStunTicks > 0
+    ) {
       continue;
     }
 
@@ -172,10 +229,25 @@ function startPlayerDodge(
   const moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const moveY = (input.down ? 1 : 0) - (input.up ? 1 : 0);
 
-  const dirX = moveX !== 0 ? moveX : player.physics.facing;
-  const dirY = !player.physics.grounded && moveY !== 0 ? moveY * 0.55 : 0;
+  let dirX: number;
+  let dirY: number;
 
-  player.physics.facing = dirX >= 0 ? 1 : -1;
+  if (player.physics.grounded) {
+    dirX = moveX !== 0 ? moveX : player.physics.facing;
+    dirY = 0;
+  } else if (moveX !== 0 || moveY !== 0) {
+    // 8-way normalized directional air-dodge
+    const norm = Math.hypot(moveX, moveY);
+    dirX = moveX / norm;
+    dirY = moveY / norm;
+  } else {
+    dirX = player.physics.facing * 0.65;
+    dirY = 0;
+  }
+
+  if (moveX !== 0) {
+    player.physics.facing = moveX > 0 ? 1 : -1;
+  }
   player.combat.dodgeDirection = { x: dirX, y: dirY };
   player.combat.dodgeTicksRemaining = player.profile.dodgeDurationTicks;
   player.combat.dodgeCooldownTicks =
@@ -230,6 +302,8 @@ function startPlayerAttack(
     attackId,
     tickInMove: 0,
     facing: player.physics.facing,
+    hitConfirmed: false,
+    impulseApplied: false,
   };
   player.combat.respawnPlatformTicks = 0;
   player.buffer.attackTicks = 0;
@@ -254,6 +328,7 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
       attacker.id === target.id ||
       attacker.currentAction === 'ko' ||
       target.currentAction === 'ko' ||
+      attacker.combat.hitstopTicks > 0 ||
       !canTeamDamageTeam(attacker.team, target.team, world.friendlyFire)
     ) {
       return;
@@ -308,17 +383,18 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     }
   }
 
-  let maxHitstopThisTick = 0;
-
   for (const hit of pendingHits) {
     const { attacker, target, hitbox, contactPoint } = hit;
     let hitSet = world.hitRegistry.get(hitbox.instanceId);
     if (!hitSet) {
       hitSet = new Set<PlayerSlot>();
-      world.hitRegistry.set(hitbox.instanceId, new Set<PlayerSlot>());
-      hitSet = world.hitRegistry.get(hitbox.instanceId)!;
+      world.hitRegistry.set(hitbox.instanceId, hitSet);
     }
     hitSet.add(target.id);
+
+    if (attacker.combat.activeAttack) {
+      attacker.combat.activeAttack.hitConfirmed = true;
+    }
 
     const newDamage = applyPercentageDamage(target.combat.damage, hitbox.attack.damage);
     target.combat.damage = newDamage;
@@ -342,6 +418,8 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     target.physics.velocity.y = launchVector.y;
     target.physics.grounded = false;
     target.physics.groundedPlatformId = null;
+    target.physics.grabbedLedgeId = null;
+    target.physics.wallSliding = false;
     target.physics.fastFalling = false;
 
     target.combat.lastLaunchVector = launchVector;
@@ -352,9 +430,18 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     target.combat.activeSpecial = null;
     target.combat.dodgeTicksRemaining = 0;
     target.combat.respawnPlatformTicks = 0;
-    target.combat.hurtFlashTicks = 8;
+    target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
 
-    maxHitstopThisTick = Math.max(maxHitstopThisTick, hitbox.attack.hitstopTicks);
+    const isHeavyFinisher =
+      hitbox.attack.id === 'ground_heavy' || hitbox.attack.id === 'air_heavy';
+    const appliedHitstop = applyCompetitiveHitstop(
+      world,
+      attacker,
+      target,
+      hitbox.attack.hitstopTicks,
+      launchSpeed,
+      isHeavyFinisher
+    );
 
     world.emitEvent({
       type: 'hit_landed',
@@ -366,13 +453,9 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
       resultingDamage: newDamage,
       launchSpeed,
       launchVector,
-      hitstopTicks: hitbox.attack.hitstopTicks,
+      hitstopTicks: appliedHitstop,
       contactPoint,
     });
-  }
-
-  if (maxHitstopThisTick > 0) {
-    world.hitstopTicksRemaining = Math.max(world.hitstopTicksRemaining, maxHitstopThisTick);
   }
 
   resolveBlastZonesAndMatchOutcome(world);

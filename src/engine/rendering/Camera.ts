@@ -5,23 +5,24 @@ import {
   type Vector2,
 } from '../types';
 
-const MIN_CAMERA_ZOOM = 0.62;
-const MAX_CAMERA_ZOOM = 1.16;
+const DEFAULT_MIN_CAMERA_ZOOM = 0.58;
+const DEFAULT_MAX_CAMERA_ZOOM = 1.16;
 const HORIZONTAL_PADDING = 250;
 const VERTICAL_PADDING = 185;
 const PAN_SMOOTHING = 0.14;
 const ZOOM_SMOOTHING = 0.09;
 
 /**
- * Dynamic Platform Fighter camera framing both fighters with smooth pan,
- * adaptive zoom, and arena boundary clamping. Never mutates world coordinates.
+ * Dynamic Platform Fighter camera framing all living fighters (1v1 up to 3v3)
+ * with smooth lerp pan, adaptive bounding-box zoom, and arena boundary clamping.
+ * Never mutates authoritative world coordinates.
  */
 export class Camera {
   public x = 800;
   public y = 520;
   public zoom = 1;
-  public viewportWidth = CANVAS_WIDTH;
-  public viewportHeight = CANVAS_HEIGHT;
+  public viewportWidth: number = CANVAS_WIDTH;
+  public viewportHeight: number = CANVAS_HEIGHT;
 
   private offsetX = 0;
   private offsetY = 0;
@@ -66,7 +67,6 @@ export class Camera {
       if (pt.y > maxY) maxY = pt.y;
     }
 
-    // Clamp tracked targets softly near camera bounds so Blast Zone KOs don't yank camera into void
     const bounds = arena.cameraBounds;
     minX = Math.max(bounds.left + 60, Math.min(bounds.right - 60, minX));
     maxX = Math.max(bounds.left + 60, Math.min(bounds.right - 60, maxX));
@@ -79,11 +79,14 @@ export class Camera {
     const spanX = Math.max(320, maxX - minX + HORIZONTAL_PADDING * 2);
     const spanY = Math.max(240, maxY - minY + VERTICAL_PADDING * 2);
 
+    const minZoom = arena.cameraZoomLimits?.min ?? DEFAULT_MIN_CAMERA_ZOOM;
+    const maxZoom = arena.cameraZoomLimits?.max ?? DEFAULT_MAX_CAMERA_ZOOM;
+
     const fitZoomX = this.viewportWidth / spanX;
     const fitZoomY = this.viewportHeight / spanY;
     const desiredZoom = Math.min(
-      MAX_CAMERA_ZOOM,
-      Math.max(MIN_CAMERA_ZOOM, Math.min(fitZoomX, fitZoomY))
+      maxZoom,
+      Math.max(minZoom, Math.min(fitZoomX, fitZoomY))
     );
 
     this.zoom += (desiredZoom - this.zoom) * ZOOM_SMOOTHING;

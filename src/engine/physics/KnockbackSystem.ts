@@ -1,14 +1,21 @@
-import type { FacingDirection, PlayerInputFrame, Vector2 } from '../types';
+import { HITSTOP_CONFIG, KNOCKBACK_CONFIG } from '../config/CombatConfig';
+import type { World } from '../core/World';
+import type {
+  FacingDirection,
+  PlayerInputFrame,
+  PlayerRuntime,
+  Vector2,
+} from '../types';
 
-export const OFFICIAL_KB_MULTIPLIER = 1.15;
-export const MIN_HITSTUN_TICKS = 8;
-export const MAX_HITSTUN_TICKS = 54;
-export const DI_WINDOW_TICKS = 10;
-export const MAX_DI_RADIANS_PER_TICK = 0.022; // Max ~12.6 deg total across 10-tick DI window
+export const OFFICIAL_KB_MULTIPLIER = KNOCKBACK_CONFIG.OFFICIAL_KB_MULTIPLIER;
+export const MIN_HITSTUN_TICKS = KNOCKBACK_CONFIG.MIN_HITSTUN_TICKS;
+export const MAX_HITSTUN_TICKS = KNOCKBACK_CONFIG.MAX_HITSTUN_TICKS;
+export const DI_WINDOW_TICKS = KNOCKBACK_CONFIG.DI_WINDOW_TICKS;
+export const MAX_DI_RADIANS_PER_TICK = KNOCKBACK_CONFIG.MAX_DI_RADIANS_PER_TICK;
 
 /**
- * Official Phase 2 knockback speed formula (Section 8.4):
- * launchSpeed = ((move.baseKB + (target.damage * move.kbScaling)) / target.weight) * 1.15
+ * Computes launch speed from Base Knockback (BKB), target percentage damage,
+ * Knockback Scaling (KBG), and target weight.
  */
 export function calculateLaunchSpeed(
   baseKB: number,
@@ -17,12 +24,15 @@ export function calculateLaunchSpeed(
   targetWeight: number
 ): number {
   const safeWeight = Math.max(0.1, Number.isFinite(targetWeight) ? targetWeight : 1);
-  const safeDamage = Math.min(999, Math.max(0, Number.isFinite(targetDamage) ? targetDamage : 0));
+  const safeDamage = Math.min(
+    KNOCKBACK_CONFIG.MAX_PERCENTAGE_DAMAGE,
+    Math.max(0, Number.isFinite(targetDamage) ? targetDamage : 0)
+  );
   return ((baseKB + safeDamage * kbScaling) / safeWeight) * OFFICIAL_KB_MULTIPLIER;
 }
 
 /**
- * Converts launch speed + launch angle (degrees) into world velocity with +Y downward:
+ * Converts launch speed + launch angle (degrees) into world velocity (+Y downward):
  * 0 deg = horizontal forward, 90 deg = straight up (-Y).
  */
 export function calculateLaunchVector(
@@ -40,21 +50,19 @@ export function calculateLaunchVector(
 }
 
 /**
- * Computes deterministic integer hitstun duration proportional to launchSpeed,
- * clamped to avoid infinite or degenerate hitstun.
+ * Computes deterministic integer hitstun duration proportional to launchSpeed.
  */
 export function calculateHitstunTicks(launchSpeed: number): number {
   if (!Number.isFinite(launchSpeed) || launchSpeed <= 0) {
     return MIN_HITSTUN_TICKS;
   }
-  const scaled = Math.round(launchSpeed * 0.044);
+  const scaled = Math.round(launchSpeed * KNOCKBACK_CONFIG.HITSTUN_SPEED_COEFFICIENT);
   return Math.min(MAX_HITSTUN_TICKS, Math.max(MIN_HITSTUN_TICKS, scaled));
 }
 
 /**
  * Applies bounded Directional Influence (DI) during the initial DI window of hitstun.
- * Rotates the velocity vector slightly toward the player's held directional input
- * without altering launch magnitude (cannot cancel knockback).
+ * Rotates velocity slightly toward held directional input without altering launch magnitude.
  */
 export function applyDirectionalInfluence(
   velocity: Vector2,
@@ -83,7 +91,6 @@ export function applyDirectionalInfluence(
   const velDirX = velocity.x / speed;
   const velDirY = velocity.y / speed;
 
-  // 2D cross product z-component measures perpendicular steering intent
   const cross = velDirX * normIy - velDirY * normIx;
   const deltaAngle = Math.max(
     -MAX_DI_RADIANS_PER_TICK,
@@ -100,4 +107,35 @@ export function applyDirectionalInfluence(
     x: velocity.x * cosA - velocity.y * sinA,
     y: velocity.x * sinA + velocity.y * cosA,
   };
+}
+
+/**
+ * Decision 3 Hybrid Hitstop Policy:
+ * - Heavy / Lethal KO blows (`isHeavyFinisher && launchSpeed >= 780`) trigger an 8-frame Global Hitstop.
+ * - All standard hits trigger a 2..6-frame Local Pair Hitstop ONLY on attacker & defender,
+ *   keeping uninvolved fighters in 2v2/3v3 at 60 FPS without stutter and preserving PeerJS sync.
+ */
+export function applyCompetitiveHitstop(
+  world: World,
+  attacker: PlayerRuntime | undefined,
+  target: PlayerRuntime,
+  baseHitstopTicks: number,
+  launchSpeed: number,
+  isHeavyFinisher: boolean
+): number {
+  if (isHeavyFinisher && launchSpeed >= HITSTOP_CONFIG.GLOBAL_KO_LAUNCH_SPEED_THRESHOLD) {
+    const globalTicks = HITSTOP_CONFIG.GLOBAL_HEAVY_KO_HITSTOP_TICKS;
+    world.hitstopTicksRemaining = Math.max(world.hitstopTicksRemaining, globalTicks);
+    return globalTicks;
+  }
+
+  const localTicks = Math.min(
+    HITSTOP_CONFIG.MAX_LOCAL_HITSTOP_TICKS,
+    Math.max(HITSTOP_CONFIG.MIN_LOCAL_HITSTOP_TICKS, Math.round(baseHitstopTicks))
+  );
+  if (attacker) {
+    attacker.combat.hitstopTicks = Math.max(attacker.combat.hitstopTicks, localTicks);
+  }
+  target.combat.hitstopTicks = Math.max(target.combat.hitstopTicks, localTicks);
+  return localTicks;
 }

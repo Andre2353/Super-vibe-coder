@@ -4,6 +4,7 @@ import {
   DEFAULT_P2_ID,
   getFighterProfile,
 } from '../../data/roster';
+import { LOCOMOTION_CONFIG } from '../config/PhysicsConfig';
 import type {
   ArenaDefinition,
   FacingDirection,
@@ -17,7 +18,7 @@ import type {
   TeamId,
   Vector2,
 } from '../types';
-import { SeededRng } from './SeededRng';
+import { computeWorldStateHash, SeededRng } from './SeededRng';
 import {
   MAX_FIGHTERS,
   MIN_FIGHTERS,
@@ -37,7 +38,7 @@ export interface WorldConfig {
 export const MIN_STOCKS = 1;
 export const MAX_STOCKS = 5;
 export const DEFAULT_STOCKS = 3;
-export const DEFAULT_SEED = 0x53564332; // "SVC2"
+export const DEFAULT_SEED = 0x53564333; // "SVC3"
 
 export function clampStocks(stocks: number): number {
   if (!Number.isFinite(stocks)) {
@@ -77,10 +78,20 @@ export function createPlayerRuntime(
       jumpsRemaining: profile.maxJumps,
       dropThroughTicks: 0,
       fastFalling: false,
+      coyoteTicks: LOCOMOTION_CONFIG.COYOTE_TIME_TICKS,
+      initialDashTicks: 0,
+      wallSliding: false,
+      wallNormalX: 0,
+      wallJumpLockoutTicks: 0,
+      grabbedLedgeId: null,
+      ledgeRegrabCount: 0,
+      ledgeReleaseCooldownTicks: 0,
+      ledgeTrumpStunTicks: 0,
     },
     combat: {
       damage: 0,
       stocks,
+      hitstopTicks: 0,
       hitstunTicks: 0,
       totalHitstunTicks: 0,
       diWindowTicks: 0,
@@ -121,6 +132,7 @@ export class World {
   public maxStocks: number;
   public friendlyFire: boolean;
   public players: [PlayerRuntime, PlayerRuntime, ...PlayerRuntime[]];
+  /** Global hitstop freeze counter (8f reserved strictly for lethal/heavy KO blows). */
   public hitstopTicksRemaining = 0;
   public nextAttackInstanceId = 1;
   public nextProjectileId = 1;
@@ -134,7 +146,7 @@ export class World {
 
   private fighterConfigs: FighterSlotConfig[];
 
-  constructor(config: WorldConfig = {}) {
+  public constructor(config: WorldConfig = {}) {
     this.seed = config.seed ?? DEFAULT_SEED;
     this.rng = new SeededRng(this.seed);
     this.arena = config.arenaId ? getArenaById(config.arenaId) : BASTILHA_FLUTUANTE;
@@ -152,6 +164,10 @@ export class World {
 
   public getPlayerById(id: PlayerSlot): PlayerRuntime | undefined {
     return this.players.find((p) => p.id === id);
+  }
+
+  public getStateHash(): number {
+    return computeWorldStateHash(this);
   }
 
   public reset(overrides: Partial<WorldConfig> = {}): void {
@@ -282,8 +298,8 @@ function resolveInitialConfigs(config: WorldConfig): FighterSlotConfig[] {
 }
 
 function sanitizeFighterConfigs(configs: readonly FighterSlotConfig[]): FighterSlotConfig[] {
-  const clamped = configs.slice(0, MAX_FIGHTERS);
-  return clamped.map((cfg, idx) => ({
+  const ordered = [...configs].sort((a, b) => a.slotId - b.slotId).slice(0, MAX_FIGHTERS);
+  return ordered.map((cfg, idx) => ({
     ...cfg,
     slotId: idx,
   }));
