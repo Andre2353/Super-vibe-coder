@@ -62,7 +62,7 @@ describe('Phase 1 Competitive Engine — FixedTimestepLoop, Swept TOI, Ledge Tru
   });
 
   it('validates mathematical proportions, single-jump reachability, and 6-slot spawns across all 4 isolated arenas', () => {
-    expect(ARENAS).toHaveLength(4);
+    expect(ARENAS).toHaveLength(6);
     for (const arena of ARENAS) {
       const report = validateArenaMetrics(arena);
       expect(report.issues, `Validation issues in ${arena.id}`).toEqual([]);

@@ -1,55 +1,73 @@
 # Super Vibe Coder — Fantasy Smash Arena
 
-Jogo de luta em plataforma estilo *Smash Bros.* com estética **Dark Fantasy Pixel Art 16-bit**, simulação determinística a **60 Hz**, suporte a **Team Battles (1v1, 2v2 e 3v3 — até 6 lutadores simultâneos)**, **IA de CPU multi-alvo** e **Multiplayer Online / Rede Local (LAN) via WebRTC (PeerJS)** pronto para deploy estático na Vercel.
+Jogo de luta em plataforma competitivo estilo *Smash Bros.* com **Pixel Art Atlas Multi-Pose (19 quadros dedicados por lutador)**, física determinística a **60 Hz** (`Swept AABB`, *Ledge Trump*, *Hitstop* local/global), **Team Battles (1v1, 2v2 e 3v3 — até 6 lutadores simultâneos)**, **6 Arenas (com Modo Dinâmico Hostil ON/OFF e Aleatório)**, **IA de CPU tática** e **Multiplayer P2P / LAN via WebRTC (PeerJS)** com *rollback* leve — 100% estático e pronto para deploy na **Vercel**.
 
 ---
 
-## Principais Recursos
+## Principais Recursos (Engine v3.1)
 
-- **Pixel Art 16-bit Autêntico (`640×360` → `1280×720`):** buffer interno pixel-perfect com blit inteiro 2× (`imageSmoothingEnabled = false`), tilesets `16×16` pré-gerados, céus com **Bayer 4×4 dithering**, contorno escuro 1px nos sprites e ponteiros triangulares pixel art.
-- **4 Arenas Dark Fantasy Jogáveis:**
-  1. **Bastilha Flutuante** — Layout *Battlefield* (1 ilha sólida + 3 plataformas semissólidas).
-  2. **Ponte do Abismo** — Duelo plano limpo (*Final Destination*).
-  3. **Santuário das Ruínas** — Base central média + 2 plataformas laterais elevadas.
-  4. **Forja Vulcânica** — Plataforma larga + 2 baixas simétricas + 1 alta central sobre rio de lava.
-- **16 Lutadores com Especiais Únicos (`src/data/roster.ts`):** Elfo, Mago, Demônio, Bárbaro, Arqueiro, Cavalheiro, Samurai, Bruxo, Druida, Ogro, Elfo Negro, Paladino, Monge, Assassino, Necromante e Valkyrie.
-- **Sistema Avançado de Combate & Projéteis:**
-  - Mira direcional (*Aim Tilt* ±22° segurando `Cima`/`Baixo`).
-  - Arquétipos distintos: linear, leque, balístico com gravidade, teleguiado suave (`turnRate`) e zonas persistentes.
-  - Colisão anti-tunneling (*Liang-Barsky swept segment vs AABB*), *Melee Clash* e **Reflexão de Escudo** do Cavalheiro (1.25× velocidade).
-- **Team Battles (1v1, 2v2, 3v3 & Assimetria):** até 6 lutadores simultâneos (Time Azul vs Time Vermelho), opção de **Fogo Amigo (ON/OFF)**, vitória por eliminação completa do time adversário, estatísticas de **MVP** e **IA de CPU** (Fácil, Médio, Difícil) com *Edge Recovery* obrigatória.
-- **Multiplayer P2P / LAN (`/online`):** protocolo Host-Authoritative via `peerjs` com código curto (`SVC-XXXX`), link direto (`?room=SVC-XXXX`), detecção de rota LAN/P2P e indicador de Ping (ms).
-- **Áudio Procedural (Web Audio API):** 23 efeitos sonoros sintetizados em tempo real, sem arquivos MP3/WAV externos.
+- **19 Sprites Dedicados por Lutador (`2432×128`, manifest `v3.1.0`):**
+  - Pipeline híbrido offline em `scripts/extract-sprites.mjs` (`sharp`, nunca incluído no bundle da Vercel): **14/16 lutadores** já extraídos de pranchas reais **6×4** em `assets-src/sheets/` (`idle`, `run`, `dash_start`, `dash_pivot`, `jump_up`, `fall`, `fast_fall`, `wall_slide`, `ledge_hang`, `dodge`, `air_dodge`, `hitstun`, `tumble`, `landing_lag`, `attack`, `special_windup`, `special_active`, `ko`, `respawn`), com contorno `#120e1a` e alinhamento SSOT em `src/data/fighters/visualModels.ts` (`feetAnchor`, `weaponPivot`, `hurtboxRatio`, `hitboxSockets`).
+  - `mago` e `druida` usam temporariamente o fallback articulado de 19 poses (`multiPoseSheet: false`) aguardando o reset da cota de geração das pranchas.
+- **Elenco Canônico 4×4 (16 Lutadores com Passivas Criativas & Cooldown Anti-Spam):**
+  - **Linha 1:** **Samurai** (`Fluxo Iai` — supremacia absoluta de velocidade/frame data `3/3/5` + `2f` landing lag + *dash-cancel*) | **Elfo** (`Vento Cortante`, buffado) | **Elfo Negro** (`Marca do Crepúsculo`) | **Assassino** (`Passo Fantasma`)
+  - **Linha 2:** **Monge** (`Redireção de Chi`) | **Bárbaro** (`Fúria Incontrolável`) | **Ogro** (`Inércia Colossal`) | **Cavalheiro** (`Contra-Guarda Real`)
+  - **Linha 3:** **Paladino** (`Égide Radiante`) | **Necromante** (`Colheita de Almas`) | **Mago** (`Ressonância de Orbe`) | **Cronomante** (`Eco Temporal` + `Fenda Temporal` — substitui o legado Arqueiro)
+  - **Linha 4:** **Ladino** (`Emboscada de Abertura` — substitui Bruxo) | **Valkyrie** (`Vórtice Alado`) | **Druida** (`Raízes de Ancoragem`) | **Golem** (`Sobrecarga Sísmica` — substitui Demônio)
+- **6 Arenas Únicas + Cache Offscreen (`ArenaLayerCache`) + Leitura Competitiva:**
+  - Toggle **Arenas Dinâmicas (ON / OFF)** no menu local e no lobby online, além do **Modo Aleatório (`random`)** determinístico via `SeededRng` (`resolvedArenaId` sincronizado via `lobby_sync`).
+  - **OFF:** modo competitivo puro (zero hazards, zero power-ups, zero minions).
+  - **ON (hazards hostis sem auto-compensação):**
+
+| Arena | Hazard Dinâmico (ON) | Power-Up Exclusivo |
+| --- | --- | --- |
+| **Bastilha Flutuante** | *Colapso & Contrapeso* (queda cíclica das semi-sólidas laterais + inclinação real do deck) | **Estandarte de Vento** |
+| **Ponte do Abismo** | *Cortejo da Morte* (após `600t` sem KO, ondas de **mini cavaleirinhos neutros** `teamId: null` atacam todos) | **Âncora do Vazio** (`-22%` KB horizontal) |
+| **Santuário das Ruínas** | *Pulso & Polaridade* (alternância semi-sólida ↔ sólida + inversão de polaridade de *knockback*) | **Relíquia Solar** (`-10%` cura + `+10%` KB) |
+| **Forja Vulcânica** | *Escalada de Lava* (ascensão contínua, *blast zone* inferior móvel e *respawn* apenas no patamar ativo) | **Núcleo de Escória** (`+14%` dano) |
+| **Catedral do Eclipse** | *Janela de Contrapeso* (varredura cíclica do sino/pêndulo interrompendo *recovery*) | **Prisma do Criador** (reflexão + `-30t` CD) |
+| **Relicário das Marés** | *Corrente Invertida* (correntes opostas em duas faixas afetando corpos aéreos e projéteis) | **Pérola de Maré** (imunidade + pulo extra) |
+
+- **Física Competitiva & Combate Determinístico (60 Hz):**
+  - `FixedTimestepLoop` (60 Hz + interpolação `alpha` para monitores 120/144 Hz), colisão contínua **Swept AABB TOI**, *wall-slide*, *wall-jump*, *coyote time*, *dash-dance*, *air-dodge* direcional, **Ledge Snap / Ledge Trump** com invulnerabilidade decrescente.
+  - Knockback não-linear (`Dano %`, `Peso`, `BKB`, `KBG`, `DI`), **Hitstop Híbrido** (`2–6f` local por par; `8f` global exclusivo para KOs pesados) e verificação de determinismo por hash **FNV-1a 32-bit** (`computeWorldStateHash`).
+- **Multiplayer P2P / LAN (`/online` — Star Host-Authoritative):**
+  - Chunk separado com *code-splitting* (`peerjs`), suporte `1v1` / `2v2` / `3v3` (2–6 slots), `RollbackManager` (reconciliação leve até `6f` sem duplicar hitstop/eventos), *input delay* adaptativo (`1–2f` em 1v1; `1–3f` em 3v3), watchdog de timeout do Host (`6s`) e limpeza determinística de listeners.
+- **Áudio Procedural (Web Audio API):** efeitos sonoros sintetizados em tempo real, zero MP3/WAV externos.
 
 ---
 
-## Arquitetura (Native Web Architecture v2.1)
+## Arquitetura (Native Web Architecture v3.1)
 
-Construído **100% em Web Nativa** — HTML5, CSS3 modular, TypeScript estrito (`strict`, `noUnusedLocals`, `noUncheckedIndexedAccess`), Vite, Canvas 2D, PeerJS, Web Audio API e Vitest (**sem React, JSX ou Tailwind**).
+Construído **100% em Web Nativa** — HTML5, CSS3 modular, TypeScript estrito (`strict`, `noUnusedLocals`, `noUncheckedIndexedAccess`), Vite, Canvas 2D (`devicePixelRatio <= 2.0`), PeerJS, Web Audio API e Vitest (**sem React, JSX ou Tailwind**).
 
 ```text
+assets-src/sheets/          # Pranchas brutas 6x4 (offline, NUNCA enviadas para a Vercel)
 src/
-├── main.ts                 # Roteador SPA History API (/, /game-test, /online, /sprite-check)
+├── main.ts                 # Roteador SPA History API (/, /game-test, /online [lazy], /sprite-check)
 ├── data/
-│   ├── arenas.ts           # 4 arenas com geometria, paletas e 6 spawns/respawns por time
-│   ├── roster.ts           # Single Source of Truth dos 16 lutadores e especiais
+│   ├── arenas/             # 6 arenas isoladas + ArenaSchema.ts + resolveArenaSelection()
+│   ├── fighters/           # frameData.ts (16 perfis) + visualModels.ts (âncoras/sockets SSOT)
+│   ├── roster.ts           # Single Source of Truth dos 16 lutadores (ordem 4x4)
 │   └── sprites-manifest.json
 ├── engine/                 # Camada B — Engine Canvas 2D determinística (desacoplada do DOM)
-│   ├── core/               # GameLoop (60Hz), World, GameState, TeamConfig, SeededRng, Engines
-│   ├── physics/            # PhysicsSystem, PlatformSystem, CollisionSystem, KnockbackSystem
-│   ├── combat/             # CombatSystem, SpecialSystem, ProjectileSystem, StockSystem, Hitbox/Hurtbox
-│   ├── ai/                 # CpuController (multi-alvo, até 5 CPUs simultâneas)
-│   ├── net/                # PeerTransport, NetSession, SnapshotSerializer (WebRTC P2P/LAN)
-│   ├── rendering/          # CanvasRenderer (640x360), PixelArtAtlas, ArenaBackdropRenderer, Sprite/Projectile/DebugRenderer, Camera
+│   ├── arena/              # DynamicArenaSystem.ts (hazards hostis, minions neutros, power-ups)
+│   ├── config/             # PhysicsConfig.ts e CombatConfig.ts (zero magic numbers)
+│   ├── core/               # FixedTimestepLoop, GameLoop, World, GameState, TeamConfig, SeededRng
+│   ├── physics/            # SweptCollisionSolver, LocomotionSystem, PhysicsSystem, KnockbackSystem
+│   ├── combat/             # CombatSystem, SpecialSystem, ProjectileSystem, PassiveSystem, StockSystem
+│   ├── ai/                 # CpuController (multi-alvo, Ledge Trump, Wall-Jump)
+│   ├── net/                # PeerTransport, NetSession, RollbackManager, SnapshotSerializer
+│   ├── rendering/          # CanvasRenderer, ArenaLayerCache, ArenaBackdropRenderer, SpriteRenderer, Camera
 │   ├── effects/            # ParticleSystem, ScreenShake, AnimationController
 │   ├── audio/              # AudioEngine (Web Audio API procedural)
-│   ├── input/              # InputManager (P1/P2 + codificação em bitmask 8-bit)
-│   └── __tests__/          # 9 suítes Vitest (38 testes automatizados)
-├── screens/                # Camada A — Telas (home-shell, game-test, online, sprite-check)
-├── ui/                     # GameHUD (adaptativo 2/4/6 cards) e GameControls
-└── styles/                 # CSS modular 16-bit (base, game, online, sprite-check)
+│   ├── input/              # InputManager (bitmask 8-bit)
+│   └── __tests__/          # 18 suítes Vitest (78 testes automatizados)
+├── screens/                # Camada A — home-shell, game-test, online, sprite-check
+├── ui/                     # GameHUD (adaptativo 2/4/6 cards + status dinâmico) e GameControls
+└── styles/                 # CSS modular
 scripts/
-└── extract-sprites.mjs     # Pipeline dev-only (Sharp) para extrair sprites de public/assets/roster-sheet.jpg
+└── extract-sprites.mjs     # Pipeline dev-only (sharp) para fatiar 6x4 / 4x4 -> 2432x128
 ```
 
 ---
@@ -58,10 +76,10 @@ scripts/
 
 | Rota | Descrição |
 | --- | --- |
-| `/` | Tela inicial com visão geral e atalhos para os modos de jogo. |
-| `/game-test` | Combate local **1v1 / 2v2 / 3v3**, configuração de times, Fogo Amigo, 16 lutadores, 4 arenas e IA de CPU. |
-| `/online` | Lobby e duelo **Multiplayer P2P / LAN** via WebRTC (`?room=SVC-XXXX`). |
-| `/sprite-check` | Ferramenta dev para inspeção visual dos 16 spritesheets e 80 poses extraídas. |
+| `/` | Tela inicial com visão geral e atalhos. |
+| `/game-test` | Combate local **1v1 / 2v2 / 3v3**, times, Fogo Amigo, **Arenas Dinâmicas ON/OFF**, **Aleatório**, 16 lutadores e 6 arenas. |
+| `/online` | Lobby e duelo **Multiplayer P2P / LAN** (lazy-loaded) com rollback leve, delay adaptativo e timeout watchdog. |
+| `/sprite-check` | Ferramenta dev para inspeção visual dos 16 spritesheets (`304` poses). |
 
 ---
 
@@ -75,8 +93,8 @@ scripts/
 | Ataque Rápido | `F` | `J` |
 | Ataque Forte (*Smash*) | `G` | `K` |
 | Especial (segure Cima/Baixo para *Aim Tilt* ±22°) | `H` | `L` |
-| Esquiva (*i-frames*) | `Shift` | `Enter` ou `;` |
-| Inspeção de Hitbox / Hurtbox / Projéteis | `F3` | `F3` |
+| Esquiva / *Air-Dodge* direcional | `Shift` | `Enter` ou `;` |
+| Debug de Hitbox / Hurtbox / Ledges | `F3` | `F3` |
 
 > No modo `/online`, cada jogador pode usar tanto o layout do P1 (`WASD + F/G/H + Shift`) quanto o layout do P2 (`Setas + J/K/L + Enter`).
 
@@ -87,35 +105,27 @@ scripts/
 Requisitos: **Node.js 20+** e npm.
 
 ```bash
-# 1. Instalar dependências
 npm install
-
-# 2. Rodar servidor de desenvolvimento (http://localhost:5173)
 npm run dev
 ```
 
-### Scripts Disponíveis
+### Scripts & Gates de Validação
 
 | Comando | Ação |
 | --- | --- |
 | `npm run dev` | Inicia o Vite dev server com HMR. |
-| `npm run typecheck` | Executa verificação estrita de tipos (`tsc --noEmit`). |
-| `npm test` | Executa todas as 9 suítes de testes automatizados (Vitest). |
-| `npm run build` | Valida tipos e gera o bundle de produção em `dist/`. |
-| `npm run preview` | Pré-visualiza localmente o build de produção. |
-| `npm run extract:sprites` | Re-extrai os sprites e retratos a partir de `public/assets/roster-sheet.jpg` (dev-only). |
+| `npx tsc --noEmit` | Verificação estrita de tipos (TypeScript). |
+| `npx vitest run` | Executa as **18 suítes (78 testes)** unitários, de determinismo, arenas e stress 3v3. |
+| `npm run build` | Valida tipos e gera o build estático em `dist/` (chunk `/online` separado). |
+| `npm run preview` | Pré-visualiza o build de produção localmente. |
+| `npm run extract:sprites` | Re-extrai sprites `2432×128`, retratos `96×96` e atlas `512×512` (dev-only). |
 
 > No Windows PowerShell com política de execução restrita, use `npm.cmd` e `npx.cmd`.
 
 ---
 
-## Deploy na Vercel & Multiplayer na Mesma Rede (LAN)
+## Deploy na Vercel
 
-O projeto é 100% estático e inclui `vercel.json` com rewrite SPA para todas as rotas (`/game-test`, `/online`, `/sprite-check`).
-
-1. Publique o repositório na Vercel (build command: `npm run build`, output: `dist`).
-2. Na **Máquina 1 (Host)**, abra `/online` e clique em **Criar Nova Sala** para gerar um código `SVC-XXXX` e o link direto.
-3. Na **Máquina 2 (Guest)**, abra o link direto (`/online?room=SVC-XXXX`) ou digite o código e clique em **Conectar**.
-4. Na mesma rede Wi-Fi/LAN, o WebRTC negocia automaticamente rota direta (*host candidate*) com latência mínima.
-
-https://super-vibe-coder-4prhwjycd-lucas-f69a.vercel.app/online
+O projeto é 100% estático com `vercel.json` (rewrites SPA, cache imutável e headers de segurança). `sharp` e `assets-src/sheets/` não entram no bundle nem no deploy.
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`

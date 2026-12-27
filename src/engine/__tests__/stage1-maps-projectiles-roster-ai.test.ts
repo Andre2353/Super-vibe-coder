@@ -26,6 +26,8 @@ describe('Stage 1 — 4 Maps, Ranged Projectiles, 16-Fighter Roster & CPU AI', (
       'ponte_do_abismo',
       'santuario_das_ruinas',
       'forja_vulcanica',
+      'catedral_do_eclipse',
+      'relicario_das_mares',
     ]);
 
     // Santuário das Ruínas: 1 solid base + 2 elevated lateral semisolids
