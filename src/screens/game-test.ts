@@ -3,7 +3,7 @@ import { DEFAULT_P1_ID, DEFAULT_P2_ID } from '../data/roster';
 import { GameEngine } from '../engine/core/GameEngine';
 import { buildPresetFighterConfigs } from '../engine/core/TeamConfig';
 import { DEFAULT_STOCKS } from '../engine/core/World';
-import type { ArenaDefinition, FighterSlotConfig, MatchPreset } from '../engine/types';
+import type { ArenaSelectionId, FighterSlotConfig, MatchPreset } from '../engine/types';
 import { GameControls } from '../ui/GameControls';
 import { GameHUD } from '../ui/GameHUD';
 
@@ -11,10 +11,11 @@ export function mountGameTest(
   container: HTMLElement,
   navigate: (path: string) => void
 ): () => void {
-  let currentArenaId: ArenaDefinition['id'] = BASTILHA_FLUTUANTE.id;
+  let currentArenaId: ArenaSelectionId = BASTILHA_FLUTUANTE.id;
   let currentPreset: MatchPreset = '1v1';
   let fighters: FighterSlotConfig[] = buildPresetFighterConfigs('1v1', DEFAULT_P1_ID, DEFAULT_P2_ID, 'off');
   let friendlyFire = false;
+  let dynamicArenas = false;
   let stocks = DEFAULT_STOCKS;
 
   const root = document.createElement('main');
@@ -37,6 +38,7 @@ export function mountGameTest(
       arenaId: currentArenaId,
       fighters: fighters.map((f) => ({ ...f })),
       friendlyFire,
+      dynamicArenas,
       stocks,
     });
   };
@@ -52,6 +54,7 @@ export function mountGameTest(
       preset: currentPreset,
       fighters,
       friendlyFire,
+      dynamicArenas,
       stocks,
       volume: 0.75,
       muted: false,
@@ -75,6 +78,10 @@ export function mountGameTest(
       },
       onToggleFriendlyFire: (enabled) => {
         friendlyFire = enabled;
+        applyMatchConfig();
+      },
+      onToggleDynamicArenas: (enabled) => {
+        dynamicArenas = enabled;
         applyMatchConfig();
       },
       onChangeStocks: (nextStocks) => {
@@ -124,6 +131,7 @@ export function mountGameTest(
     arenaId: currentArenaId,
     fighters,
     friendlyFire,
+    dynamicArenas,
     stocks,
     onHudUpdate: (snapshot) => {
       hud.update(snapshot);

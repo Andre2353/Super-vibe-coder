@@ -1,7 +1,7 @@
 import { ARENAS } from '../data/arenas';
 import { ROSTER_LIST } from '../data/roster';
 import type {
-  ArenaDefinition,
+  ArenaSelectionId,
   CpuDifficulty,
   FighterSlotConfig,
   MatchHudSnapshot,
@@ -10,10 +10,11 @@ import type {
 } from '../engine/types';
 
 export interface GameControlsHandlers {
-  onSelectArena: (arenaId: ArenaDefinition['id']) => void;
+  onSelectArena: (arenaId: ArenaSelectionId) => void;
   onSelectPreset: (preset: MatchPreset) => void;
   onUpdateFighters: (fighters: FighterSlotConfig[]) => void;
   onToggleFriendlyFire: (enabled: boolean) => void;
+  onToggleDynamicArenas: (enabled: boolean) => void;
   onChangeStocks: (stocks: number) => void;
   onTogglePause: () => void;
   onRestart: () => void;
@@ -24,10 +25,11 @@ export interface GameControlsHandlers {
 }
 
 export interface GameControlsInitState {
-  arenaId: ArenaDefinition['id'];
+  arenaId: ArenaSelectionId;
   preset: MatchPreset;
   fighters: FighterSlotConfig[];
   friendlyFire: boolean;
+  dynamicArenas: boolean;
   stocks: number;
   volume: number;
   muted: boolean;
@@ -46,6 +48,7 @@ export class GameControls {
   private readonly stocksSelect: HTMLSelectElement;
   private readonly presetBtns: Record<MatchPreset, HTMLButtonElement>;
   private readonly ffBtn: HTMLButtonElement;
+  private readonly dynamicBtn: HTMLButtonElement;
   private readonly teamsToggleBtn: HTMLButtonElement;
   private readonly pauseBtn: HTMLButtonElement;
   private readonly restartBtn: HTMLButtonElement;
@@ -57,6 +60,7 @@ export class GameControls {
 
   private currentFighters: FighterSlotConfig[];
   private currentFriendlyFire: boolean;
+  private currentDynamicArenas: boolean;
   private readonly handlers: GameControlsHandlers;
   private readonly cleanups: Array<() => void> = [];
 
@@ -64,6 +68,7 @@ export class GameControls {
     this.handlers = handlers;
     this.currentFighters = init.fighters.map((f) => ({ ...f }));
     this.currentFriendlyFire = init.friendlyFire;
+    this.currentDynamicArenas = init.dynamicArenas;
 
     this.toolbarElement = document.createElement('header');
     this.toolbarElement.className = 'game-toolbar';
@@ -91,7 +96,10 @@ export class GameControls {
 
     this.arenaSelect = this.createSelect(
       'Arena',
-      ARENAS.map((a) => ({ value: a.id, label: a.name })),
+      [
+        { value: 'random', label: 'Aleatório (Random)' },
+        ...ARENAS.map((a) => ({ value: a.id, label: a.name })),
+      ],
       init.arenaId,
       configGroup
     );
@@ -109,11 +117,17 @@ export class GameControls {
     );
     this.ffBtn.classList.toggle('arcade-btn--active', init.friendlyFire);
 
+    this.dynamicBtn = this.createButton(
+      init.dynamicArenas ? 'Arenas Dinâmicas: ON' : 'Arenas Dinâmicas: OFF',
+      'arcade-btn arcade-btn--ghost arcade-btn--compact'
+    );
+    this.dynamicBtn.classList.toggle('arcade-btn--active', init.dynamicArenas);
+
     this.teamsToggleBtn = this.createButton(
       `Times (${this.currentFighters.length})`,
       'arcade-btn arcade-btn--ghost arcade-btn--compact'
     );
-    configGroup.append(this.ffBtn, this.teamsToggleBtn);
+    configGroup.append(this.ffBtn, this.dynamicBtn, this.teamsToggleBtn);
 
     const actionsGroup = document.createElement('div');
     actionsGroup.className = 'game-toolbar__actions';
@@ -179,7 +193,7 @@ export class GameControls {
     });
 
     this.bind(this.arenaSelect, 'change', () => {
-      handlers.onSelectArena(this.arenaSelect.value as ArenaDefinition['id']);
+      handlers.onSelectArena(this.arenaSelect.value as ArenaSelectionId);
       this.arenaSelect.blur();
     });
     this.bind(this.stocksSelect, 'change', () => {
@@ -192,6 +206,15 @@ export class GameControls {
       this.ffBtn.classList.toggle('arcade-btn--active', this.currentFriendlyFire);
       handlers.onToggleFriendlyFire(this.currentFriendlyFire);
       this.ffBtn.blur();
+    });
+    this.bind(this.dynamicBtn, 'click', () => {
+      this.currentDynamicArenas = !this.currentDynamicArenas;
+      this.dynamicBtn.textContent = this.currentDynamicArenas
+        ? 'Arenas Dinâmicas: ON'
+        : 'Arenas Dinâmicas: OFF';
+      this.dynamicBtn.classList.toggle('arcade-btn--active', this.currentDynamicArenas);
+      handlers.onToggleDynamicArenas(this.currentDynamicArenas);
+      this.dynamicBtn.blur();
     });
     this.bind(this.teamsToggleBtn, 'click', () => {
       this.teamDrawerElement.hidden = !this.teamDrawerElement.hidden;

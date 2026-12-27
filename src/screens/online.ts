@@ -3,7 +3,7 @@ import { ROSTER_LIST } from '../data/roster';
 import { OnlineGameEngine } from '../engine/core/OnlineGameEngine';
 import { NetSession, type NetSessionStateSnapshot } from '../engine/net/NetSession';
 import { normalizeRoomCode, type ConnectionKind } from '../engine/net/PeerTransport';
-import type { ArenaId, MatchPreset } from '../engine/types';
+import type { ArenaSelectionId, MatchPreset } from '../engine/types';
 import { GameHUD } from '../ui/GameHUD';
 
 function formatConnectionLabel(kind: ConnectionKind): string {
@@ -192,9 +192,12 @@ export function mountOnlineScreen(
         (f) => `<option value="${f.characterId}" ${f.characterId === selected ? 'selected' : ''}>${f.displayName} (${f.special.name})</option>`
       ).join('');
 
-    const arenaOpts = ARENAS.map(
-      (a) => `<option value="${a.id}" ${a.id === state.lobby.arenaId ? 'selected' : ''}>${a.name}</option>`
-    ).join('');
+    const arenaOpts = [
+      `<option value="random" ${state.lobby.arenaId === 'random' ? 'selected' : ''}>Aleatório (Random)</option>`,
+      ...ARENAS.map(
+        (a) => `<option value="${a.id}" ${a.id === state.lobby.arenaId ? 'selected' : ''}>${a.name}</option>`
+      ),
+    ].join('');
 
     const shareUrl = state.roomCode
       ? `${window.location.origin}/online?room=${encodeURIComponent(state.roomCode)}`
@@ -327,6 +330,13 @@ export function mountOnlineScreen(
               ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === state.lobby.stocks ? 'selected' : ''}>${n} Stock${n > 1 ? 's' : ''}</option>`).join('')}
             </select>
           </label>
+          <label class="online-field">
+            <span>Arenas Dinâmicas</span>
+            <select class="online-select" data-ref="dynamic-select" ${isHost ? '' : 'disabled'}>
+              <option value="off" ${state.lobby.dynamicArenas ? '' : 'selected'}>OFF (Competitivo)</option>
+              <option value="on" ${state.lobby.dynamicArenas ? 'selected' : ''}>ON (Hazards + Power-Ups)</option>
+            </select>
+          </label>
           ${
             isHost
               ? `<button type="button" class="arcade-btn" data-act="start-match" ${bothReady ? '' : 'disabled'}>Iniciar Duelo</button>`
@@ -349,10 +359,13 @@ export function mountOnlineScreen(
       session.setHostLobbyConfig({ matchPreset: (e.currentTarget as HTMLSelectElement).value as MatchPreset });
     });
     lobbyView.querySelector<HTMLSelectElement>('[data-ref="arena-select"]')?.addEventListener('change', (e) => {
-      session.setHostLobbyConfig({ arenaId: (e.currentTarget as HTMLSelectElement).value as ArenaId });
+      session.setHostLobbyConfig({ arenaId: (e.currentTarget as HTMLSelectElement).value as ArenaSelectionId });
     });
     lobbyView.querySelector<HTMLSelectElement>('[data-ref="stocks-select"]')?.addEventListener('change', (e) => {
       session.setHostLobbyConfig({ stocks: Number((e.currentTarget as HTMLSelectElement).value) });
+    });
+    lobbyView.querySelector<HTMLSelectElement>('[data-ref="dynamic-select"]')?.addEventListener('change', (e) => {
+      session.setHostLobbyConfig({ dynamicArenas: (e.currentTarget as HTMLSelectElement).value === 'on' });
     });
     lobbyView.querySelector<HTMLButtonElement>('[data-act="toggle-host-ready"]')?.addEventListener('click', () => {
       session.setHostLobbyConfig({ hostReady: !state.lobby.hostReady });

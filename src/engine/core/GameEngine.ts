@@ -10,7 +10,7 @@ import { DebugRenderer } from '../rendering/DebugRenderer';
 import { SpriteRenderer } from '../rendering/SpriteRenderer';
 import {
   FIXED_DT,
-  type ArenaDefinition,
+  type ArenaSelectionId,
   type CpuDifficulty,
   type GameplayEvent,
   type MatchHudSnapshot,
@@ -146,7 +146,7 @@ export class GameEngine {
     this.audio.destroy();
   }
 
-  public setArena(arenaId: ArenaDefinition['id']): void {
+  public setArena(arenaId: ArenaSelectionId): void {
     this.audio.unlock();
     this.audio.play('select_arena');
     this.reset({ arenaId });

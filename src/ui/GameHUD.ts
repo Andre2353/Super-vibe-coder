@@ -31,6 +31,7 @@ export class GameHUD {
   public readonly element: HTMLElement;
 
   private readonly arenaLabel: HTMLElement;
+  private readonly dynamicBadge: HTMLElement;
   private readonly statusBadge: HTMLElement;
   private readonly blueGroup: HTMLElement;
   private readonly redGroup: HTMLElement;
@@ -43,6 +44,7 @@ export class GameHUD {
   private cardRefs = new Map<PlayerSlot, PlayerCardRefs>();
   private lastLayoutKey = '';
   private lastArenaName = '';
+  private lastDynamicKey = '';
   private lastPhaseKey = '';
   private readonly onRematch: () => void;
 
@@ -58,10 +60,14 @@ export class GameHUD {
     this.arenaLabel = document.createElement('span');
     this.arenaLabel.className = 'game-hud__arena';
 
+    this.dynamicBadge = document.createElement('span');
+    this.dynamicBadge.className = 'game-hud__status';
+    this.dynamicBadge.hidden = true;
+
     this.statusBadge = document.createElement('span');
     this.statusBadge.className = 'game-hud__status';
 
-    topStrip.append(this.arenaLabel, this.statusBadge);
+    topStrip.append(this.arenaLabel, this.dynamicBadge, this.statusBadge);
 
     this.cardsRow = document.createElement('div');
     this.cardsRow.className = 'game-hud__cards';
@@ -100,6 +106,28 @@ export class GameHUD {
     if (arenaText !== this.lastArenaName) {
       this.lastArenaName = arenaText;
       this.arenaLabel.textContent = arenaText;
+    }
+
+    const da = snapshot.dynamicArena;
+    const dynamicKey =
+      da && da.enabled
+        ? `${da.label}|${da.minionCount}|${da.minionCountdownSec}|${da.lavaPercent}|${da.activePowerUpName ?? ''}`
+        : 'off';
+    if (dynamicKey !== this.lastDynamicKey) {
+      this.lastDynamicKey = dynamicKey;
+      if (!da || !da.enabled) {
+        this.dynamicBadge.hidden = true;
+      } else {
+        this.dynamicBadge.hidden = false;
+        const parts: string[] = [da.label];
+        if (snapshot.arenaId === 'ponte_do_abismo' && da.minionCount === 0) {
+          parts.push(`Cortejo em ${da.minionCountdownSec}s`);
+        }
+        if (da.activePowerUpName) {
+          parts.push(`★ ${da.activePowerUpName}`);
+        }
+        this.dynamicBadge.textContent = parts.join(' • ');
+      }
     }
 
     const layoutKey = snapshot.players.map((p) => `${p.id}:${p.team}`).join(',');
