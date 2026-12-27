@@ -1,14 +1,18 @@
+import { getActiveArenaPlatforms } from '../arena/DynamicArenaSystem';
 import { SIMULATION_CONFIG } from '../config/PhysicsConfig';
 import type { World } from '../core/World';
 import type { ParticleSystem } from '../effects/ParticleSystem';
 import { getRespawnPlatformForPlayer } from '../physics/PlatformSystem';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, type PlayerRuntime, type Vector2 } from '../types';
 import {
+  renderArenaLedgeMarkers,
+  renderDynamicArenaLayer,
   renderParallaxSkyAndSilhouettes,
   renderPlatform,
   renderRespawnPlatform,
   renderWorldBackdropProps,
 } from './ArenaBackdropRenderer';
+import { ArenaLayerCache } from './ArenaLayerCache';
 import type { Camera } from './Camera';
 import type { DebugRenderer } from './DebugRenderer';
 import { PixelArtAtlas } from './PixelArtAtlas';
@@ -31,6 +35,7 @@ export class CanvasRenderer {
   private readonly bufferCanvas: HTMLCanvasElement;
   private readonly bufferCtx: CanvasRenderingContext2D;
   private readonly atlas: PixelArtAtlas;
+  private readonly arenaLayerCache: ArenaLayerCache;
   private effectiveDpr = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -60,6 +65,7 @@ export class CanvasRenderer {
     this.bufferCtx.imageSmoothingEnabled = false;
 
     this.atlas = new PixelArtAtlas();
+    this.arenaLayerCache = new ArenaLayerCache();
   }
 
   public renderFrame(
@@ -96,7 +102,8 @@ export class CanvasRenderer {
       this.atlas,
       world.tick,
       INTERNAL_PIXEL_WIDTH,
-      INTERNAL_PIXEL_HEIGHT
+      INTERNAL_PIXEL_HEIGHT,
+      this.arenaLayerCache
     );
 
     // 2. Low-res buffer world-space transform (scaled cleanly into 640x360)
@@ -114,9 +121,11 @@ export class CanvasRenderer {
     renderWorldBackdropProps(bctx, world.arena, world.tick);
     particles.renderLayer(bctx, 'bg');
 
-    for (const plat of world.arena.platforms) {
+    for (const plat of getActiveArenaPlatforms(world)) {
       renderPlatform(bctx, world.arena, plat, this.atlas);
     }
+    renderArenaLedgeMarkers(bctx, world.arena, world.tick);
+    renderDynamicArenaLayer(bctx, world, world.tick);
 
     for (const player of world.players) {
       const respawnPlat = getRespawnPlatformForPlayer(player);
