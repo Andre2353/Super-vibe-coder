@@ -80,11 +80,13 @@ export class OnlineGameEngine {
       options.lobby.p2CharacterId,
       'off'
     );
+    const targetArena = options.lobby.resolvedArenaId ?? options.lobby.arenaId;
     this.world = new World({
       seed: options.lobby.seed,
-      arenaId: options.lobby.arenaId,
+      arenaId: targetArena,
       fighters,
       stocks: options.lobby.stocks,
+      dynamicArenas: options.lobby.dynamicArenas ?? false,
     });
     this.audio = new AudioEngine();
     this.input = new InputManager();
@@ -123,11 +125,13 @@ export class OnlineGameEngine {
       lobby.p2CharacterId,
       'off'
     );
+    const targetArena = lobby.resolvedArenaId ?? lobby.arenaId;
     this.world.reset({
       seed: lobby.seed,
-      arenaId: lobby.arenaId,
+      arenaId: targetArena,
       fighters,
       stocks: lobby.stocks,
+      dynamicArenas: lobby.dynamicArenas ?? false,
     });
     this.prevRemoteMask = 0;
     this.guestTickCounter = 0;

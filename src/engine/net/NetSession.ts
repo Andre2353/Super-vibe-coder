@@ -1,7 +1,8 @@
-import { BASTILHA_FLUTUANTE } from '../../data/arenas';
+import { BASTILHA_FLUTUANTE, resolveArenaSelection } from '../../data/arenas';
 import { DEFAULT_P1_ID, DEFAULT_P2_ID } from '../../data/roster';
+import { SeededRng } from '../core/SeededRng';
 import { DEFAULT_SEED, DEFAULT_STOCKS } from '../core/World';
-import type { ArenaId, MatchPreset } from '../types';
+import type { ArenaSelectionId, MatchPreset } from '../types';
 import {
   generateRoomCode,
   normalizeRoomCode,
@@ -71,6 +72,7 @@ export class NetSession {
     matchStarted: false,
     seed: DEFAULT_SEED,
     matchPreset: '1v1',
+    dynamicArenas: false,
   };
 
   constructor(
@@ -140,6 +142,7 @@ export class NetSession {
       matchStarted: false,
       seed: (DEFAULT_SEED ^ Number(code.slice(4))) >>> 0,
       matchPreset: '1v1',
+      dynamicArenas: false,
     };
     this.statusMessage = `Abrindo sala ${code}...`;
     this.emitState();
@@ -216,11 +219,12 @@ export class NetSession {
   }
 
   public setHostLobbyConfig(patch: {
-    arenaId?: ArenaId;
+    arenaId?: ArenaSelectionId;
     stocks?: number;
     p1CharacterId?: string;
     hostReady?: boolean;
     matchPreset?: MatchPreset;
+    dynamicArenas?: boolean;
   }): void {
     if (this.role !== 'host') return;
     if (patch.arenaId !== undefined) this.lobby.arenaId = patch.arenaId;
@@ -228,6 +232,7 @@ export class NetSession {
     if (patch.p1CharacterId !== undefined) this.lobby.p1CharacterId = patch.p1CharacterId;
     if (patch.hostReady !== undefined) this.lobby.hostReady = patch.hostReady;
     if (patch.matchPreset !== undefined) this.lobby.matchPreset = patch.matchPreset;
+    if (patch.dynamicArenas !== undefined) this.lobby.dynamicArenas = patch.dynamicArenas;
     this.broadcastLobbyState();
     this.emitState();
   }
@@ -248,6 +253,10 @@ export class NetSession {
     if (this.role !== 'host' || this.status !== 'lobby') {
       return false;
     }
+    this.lobby.resolvedArenaId = resolveArenaSelection(
+      this.lobby.arenaId,
+      new SeededRng(this.lobby.seed)
+    ).id;
     this.lobby.matchStarted = true;
     this.status = 'playing';
     this.latestRemoteInputMask = 0;

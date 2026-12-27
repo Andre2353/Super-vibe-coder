@@ -122,6 +122,34 @@ export interface HashableWorldState {
   readonly tick: number;
   readonly hitstopTicksRemaining: number;
   readonly rng: { readonly getState: () => number };
+  readonly dynamicArena?: {
+    readonly enabled: boolean;
+    readonly resolvedArenaId: string;
+    readonly phase: string;
+    readonly phaseTicks: number;
+    readonly ticksSinceLastKo: number;
+    readonly activeTierIndex: number;
+    readonly lavaLevelY: number;
+    readonly dynamicBlastBottomY: number;
+    readonly counterweightAngleRad: number;
+    readonly counterweightAngularVel: number;
+    readonly windVectorX: number;
+    readonly windVectorY: number;
+    readonly currentDirectionX: -1 | 1;
+    readonly collapsedPlatformIds: readonly string[];
+    readonly solidifiedPlatformIds: readonly string[];
+    readonly powerUp: {
+      readonly id: number;
+      readonly kind: string;
+      readonly position: { readonly x: number; readonly y: number };
+      readonly lifeTicks: number;
+    } | null;
+    readonly minions: readonly {
+      readonly id: number;
+      readonly position: { readonly x: number; readonly y: number };
+      readonly lifeTicks: number;
+    }[];
+  };
   readonly players: readonly HashableFighterState[];
   readonly projectiles: readonly {
     readonly id: number;
@@ -188,6 +216,42 @@ export function computeWorldStateHash(world: HashableWorldState): number {
     h = fnv1aMixInt32(h, Math.round(proj.velocity.x * 100));
     h = fnv1aMixInt32(h, Math.round(proj.velocity.y * 100));
     h = fnv1aMixInt32(h, proj.lifeTicks);
+  }
+
+  if (world.dynamicArena) {
+    const da = world.dynamicArena;
+    h = fnv1aMixInt32(h, da.enabled ? 1 : 0);
+    h = fnv1aMixString(h, da.resolvedArenaId);
+    if (da.enabled) {
+      h = fnv1aMixString(h, da.phase);
+      h = fnv1aMixInt32(h, da.phaseTicks);
+      h = fnv1aMixInt32(h, da.ticksSinceLastKo);
+      h = fnv1aMixInt32(h, da.activeTierIndex);
+      h = fnv1aMixInt32(h, Math.round(da.lavaLevelY * 10));
+      h = fnv1aMixInt32(h, Math.round(da.dynamicBlastBottomY * 10));
+      h = fnv1aMixInt32(h, Math.round(da.counterweightAngleRad * 1000));
+      h = fnv1aMixInt32(h, Math.round(da.counterweightAngularVel * 100));
+      h = fnv1aMixInt32(h, Math.round(da.windVectorX * 10));
+      h = fnv1aMixInt32(h, Math.round(da.windVectorY * 10));
+      h = fnv1aMixInt32(h, da.currentDirectionX);
+      for (const pid of da.collapsedPlatformIds) {
+        h = fnv1aMixString(h, pid);
+      }
+      for (const pid of da.solidifiedPlatformIds) {
+        h = fnv1aMixString(h, pid);
+      }
+      if (da.powerUp) {
+        h = fnv1aMixInt32(h, da.powerUp.id);
+        h = fnv1aMixString(h, da.powerUp.kind);
+        h = fnv1aMixInt32(h, Math.round(da.powerUp.position.x * 10));
+        h = fnv1aMixInt32(h, da.powerUp.lifeTicks);
+      }
+      for (const m of da.minions) {
+        h = fnv1aMixInt32(h, m.id);
+        h = fnv1aMixInt32(h, Math.round(m.position.x * 10));
+        h = fnv1aMixInt32(h, m.lifeTicks);
+      }
+    }
   }
 
   return h >>> 0;

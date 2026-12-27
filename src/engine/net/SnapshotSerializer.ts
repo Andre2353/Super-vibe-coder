@@ -2,7 +2,11 @@ import { getFighterProfile } from '../../data/roster';
 import type { SpriteStateName } from '../../types/manifest';
 import type { World } from '../core/World';
 import type {
+  ActiveArenaBuff,
+  ArenaHazardPhase,
   ArenaId,
+  ArenaPowerUpId,
+  ArenaSelectionId,
   FacingDirection,
   GameplayEvent,
   MatchOutcome,
@@ -18,7 +22,8 @@ import type {
 
 export interface NetLobbyState {
   roomCode: string;
-  arenaId: ArenaId;
+  arenaId: ArenaSelectionId;
+  resolvedArenaId?: ArenaId;
   stocks: number;
   p1CharacterId: string;
   p2CharacterId: string;
@@ -27,6 +32,7 @@ export interface NetLobbyState {
   matchStarted: boolean;
   seed: number;
   matchPreset?: MatchPreset;
+  dynamicArenas?: boolean;
 }
 
 export interface NetPlayerSnapshot {
@@ -93,6 +99,30 @@ export interface NetProjectileSnapshot {
   mlt: number;
 }
 
+export interface NetDynamicArenaSnapshot {
+  en: boolean;
+  ra?: ArenaId;
+  ph: ArenaHazardPhase;
+  pt: number;
+  ko: number;
+  ti?: number;
+  lv: number;
+  db?: number;
+  ca?: number;
+  cv?: number;
+  wx?: number;
+  wy?: number;
+  cd: -1 | 1;
+  gp?: -1 | 1;
+  pa: number;
+  px: number;
+  cp: string[];
+  sp?: string[];
+  pu: { id: number; k: ArenaPowerUpId; x: number; y: number; lt: number } | null;
+  mn: Array<{ id: number; x: number; y: number; vx: number; f: FacingDirection; cd: number; lt: number }>;
+  bf: Record<number, ActiveArenaBuff | null>;
+}
+
 /**
  * Star Host-Authoritative World Snapshot supporting 1v1 up to 3v3 (2..6 ordered slots)
  * plus a deterministic 32-bit FNV-1a stateHash for P2P rollback desync verification.
@@ -105,6 +135,7 @@ export interface NetWorldSnapshot {
   outcome: MatchOutcome;
   winnerId: PlayerSlot | null;
   hitstop: number;
+  da?: NetDynamicArenaSnapshot;
   players: NetPlayerSnapshot[];
   projectiles: NetProjectileSnapshot[];
   events: GameplayEvent[];
@@ -129,6 +160,7 @@ export function captureWorldSnapshot(
   events: GameplayEvent[]
 ): NetWorldSnapshot {
   const orderedPlayers = [...world.players].sort((a, b) => a.slotId - b.slotId);
+  const da = world.dynamicArena;
   return {
     tick: world.tick,
     stateHash: world.getStateHash(),
@@ -137,6 +169,45 @@ export function captureWorldSnapshot(
     outcome: world.outcome,
     winnerId: world.winnerId,
     hitstop: world.hitstopTicksRemaining,
+    da: {
+      en: da.enabled,
+      ra: da.resolvedArenaId,
+      ph: da.phase,
+      pt: da.phaseTicks,
+      ko: da.ticksSinceLastKo,
+      ti: da.activeTierIndex,
+      lv: round1(da.lavaLevelY),
+      db: round1(da.dynamicBlastBottomY),
+      ca: Math.round(da.counterweightAngleRad * 1000) / 1000,
+      cv: Math.round(da.counterweightAngularVel * 100) / 100,
+      wx: round1(da.windVectorX),
+      wy: round1(da.windVectorY),
+      cd: da.currentDirectionX,
+      gp: da.glyphPolaritySign,
+      pa: Math.round(da.pendulumAngleRad * 1000) / 1000,
+      px: da.pendulumX,
+      cp: [...da.collapsedPlatformIds],
+      sp: [...da.solidifiedPlatformIds],
+      pu: da.powerUp
+        ? {
+            id: da.powerUp.id,
+            k: da.powerUp.kind,
+            x: round1(da.powerUp.position.x),
+            y: round1(da.powerUp.position.y),
+            lt: da.powerUp.lifeTicks,
+          }
+        : null,
+      mn: da.minions.map((m) => ({
+        id: m.id,
+        x: round1(m.position.x),
+        y: round1(m.position.y),
+        vx: round1(m.velocity.x),
+        f: m.facing,
+        cd: m.attackCooldownTicks,
+        lt: m.lifeTicks,
+      })),
+      bf: { ...da.buffsBySlot },
+    },
     players: orderedPlayers.map((p) => capturePlayer(p)),
     projectiles: world.projectiles
       .filter((p) => p.active)
@@ -222,6 +293,49 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
   world.outcome = snap.outcome;
   world.winnerId = snap.winnerId;
   world.hitstopTicksRemaining = snap.hitstop;
+
+  if (snap.da) {
+    const srcDa = snap.da;
+    world.dynamicArena.enabled = srcDa.en;
+    world.dynamicArena.resolvedArenaId = srcDa.ra ?? world.arena.id;
+    world.dynamicArena.phase = srcDa.ph;
+    world.dynamicArena.phaseTicks = srcDa.pt;
+    world.dynamicArena.ticksSinceLastKo = srcDa.ko;
+    world.dynamicArena.activeTierIndex = srcDa.ti ?? 0;
+    world.dynamicArena.lavaLevelY = srcDa.lv;
+    world.dynamicArena.dynamicBlastBottomY = srcDa.db ?? world.arena.blastZones.bottom;
+    world.dynamicArena.counterweightAngleRad = srcDa.ca ?? 0;
+    world.dynamicArena.counterweightAngularVel = srcDa.cv ?? 0;
+    world.dynamicArena.windVectorX = srcDa.wx ?? 0;
+    world.dynamicArena.windVectorY = srcDa.wy ?? 0;
+    world.dynamicArena.currentDirectionX = srcDa.cd;
+    world.dynamicArena.glyphPolaritySign = srcDa.gp ?? 1;
+    world.dynamicArena.pendulumAngleRad = srcDa.pa;
+    world.dynamicArena.pendulumX = srcDa.px;
+    world.dynamicArena.collapsedPlatformIds = [...srcDa.cp];
+    world.dynamicArena.solidifiedPlatformIds = srcDa.sp ? [...srcDa.sp] : [];
+    world.dynamicArena.powerUp = srcDa.pu
+      ? {
+          id: srcDa.pu.id,
+          kind: srcDa.pu.k,
+          position: { x: srcDa.pu.x, y: srcDa.pu.y },
+          lifeTicks: srcDa.pu.lt,
+          active: true,
+        }
+      : null;
+    world.dynamicArena.minions = srcDa.mn.map((m) => ({
+      id: m.id,
+      teamId: null,
+      position: { x: m.x, y: m.y },
+      previousPosition: { x: m.x, y: m.y },
+      velocity: { x: m.vx, y: 0 },
+      facing: m.f,
+      attackCooldownTicks: m.cd,
+      lifeTicks: m.lt,
+      active: true,
+    }));
+    world.dynamicArena.buffsBySlot = { ...srcDa.bf };
+  }
 
   const count = Math.min(world.players.length, snap.players.length);
   for (let i = 0; i < count; i++) {
