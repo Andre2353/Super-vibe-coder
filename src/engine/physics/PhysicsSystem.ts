@@ -1,4 +1,5 @@
 import { getArenaById, resolveArenaLedges } from '../../data/arenas';
+import { getActiveArenaPlatforms } from '../arena/DynamicArenaSystem';
 import { onPassiveAerialLanded } from '../combat/PassiveSystem';
 import { KNOCKBACK_CONFIG, RESPAWN_CONFIG } from '../config/CombatConfig';
 import { LOCOMOTION_CONFIG } from '../config/PhysicsConfig';
@@ -24,7 +25,12 @@ export function stepPhysicsSystem(
   fixedDt: number
 ): void {
   const arena = world.arena.id ? world.arena : getArenaById('bastilha_flutuante');
-  const arenaLedges = resolveArenaLedges(arena);
+  const activePlatforms = getActiveArenaPlatforms(world);
+  const collisionArena =
+    activePlatforms === arena.platforms
+      ? arena
+      : { ...arena, platforms: [...activePlatforms] };
+  const arenaLedges = resolveArenaLedges(collisionArena);
 
   // Build live ledge occupancy map from authoritative WorldState (never mutating arena config)
   const occupiedLedges = new Map<string, PlayerSlot>();
@@ -90,7 +96,7 @@ export function stepPhysicsSystem(
 
     const collision = solveFighterEnvironmentCollision(
       player,
-      arena,
+      collisionArena,
       {
         horizontalAxis,
         holdingDown: input.down || input.downPressed,

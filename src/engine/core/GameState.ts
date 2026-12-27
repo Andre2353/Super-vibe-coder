@@ -1,6 +1,10 @@
 import manifestJson from '../../data/sprites-manifest.json';
 import type { SpritesManifest } from '../../types/manifest';
 import {
+  buildDynamicArenaHudSummary,
+  stepDynamicArenaSystem,
+} from '../arena/DynamicArenaSystem';
+import {
   bufferCombatInputs,
   resolveCombatHitsAndBlastZones,
   stepPrePhysicsCombatStates,
@@ -67,6 +71,7 @@ export function stepWorldTick(
   stepPrePhysicsCombatStates(world, inputs);
   stepPhysicsSystem(world, inputs, fixedDt);
   stepProjectiles(world, fixedDt);
+  stepDynamicArenaSystem(world, fixedDt);
   resolveMeleeSpecialHits(world);
   resolveCombatHitsAndBlastZones(world);
 }
@@ -117,6 +122,8 @@ export function buildMatchHudSnapshot(
     debugEnabled,
     fps,
     cpuDifficulty,
+    dynamicArenas: world.dynamicArena.enabled,
+    dynamicArena: buildDynamicArenaHudSummary(world),
     players: world.players.map((p) =>
       buildPlayerHudSnapshot(
         world,

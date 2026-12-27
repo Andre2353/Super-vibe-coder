@@ -1,12 +1,15 @@
-import { BASTILHA_FLUTUANTE, getArenaById } from '../../data/arenas';
+import { BASTILHA_FLUTUANTE, resolveArenaSelection } from '../../data/arenas';
 import {
   DEFAULT_P1_ID,
   DEFAULT_P2_ID,
   getFighterProfile,
 } from '../../data/roster';
 import { LOCOMOTION_CONFIG } from '../config/PhysicsConfig';
+import { createInitialDynamicArenaState } from '../arena/DynamicArenaSystem';
 import type {
   ArenaDefinition,
+  ArenaSelectionId,
+  DynamicArenaState,
   FacingDirection,
   FighterSlotConfig,
   GameplayEvent,
@@ -27,11 +30,12 @@ import {
 
 export interface WorldConfig {
   seed?: number;
-  arenaId?: ArenaDefinition['id'];
+  arenaId?: ArenaSelectionId;
   p1CharacterId?: string;
   p2CharacterId?: string;
   fighters?: FighterSlotConfig[];
   friendlyFire?: boolean;
+  dynamicArenas?: boolean;
   stocks?: number;
 }
 
@@ -135,6 +139,7 @@ export class World {
   public tick = 0;
   public seed: number;
   public rng: SeededRng;
+  public arenaSelection: ArenaSelectionId;
   public arena: ArenaDefinition;
   public maxStocks: number;
   public friendlyFire: boolean;
@@ -149,6 +154,7 @@ export class World {
   public outcome: MatchOutcome = null;
   public winnerId: PlayerSlot | null = null;
   public winnerTeam: TeamId | null = null;
+  public dynamicArena: DynamicArenaState;
   public pendingEvents: GameplayEvent[] = [];
 
   private fighterConfigs: FighterSlotConfig[];
@@ -156,9 +162,11 @@ export class World {
   public constructor(config: WorldConfig = {}) {
     this.seed = config.seed ?? DEFAULT_SEED;
     this.rng = new SeededRng(this.seed);
-    this.arena = config.arenaId ? getArenaById(config.arenaId) : BASTILHA_FLUTUANTE;
+    this.arenaSelection = config.arenaId ?? BASTILHA_FLUTUANTE.id;
+    this.arena = resolveArenaSelection(this.arenaSelection, this.rng);
     this.maxStocks = clampStocks(config.stocks ?? DEFAULT_STOCKS);
     this.friendlyFire = config.friendlyFire ?? false;
+    this.dynamicArena = createInitialDynamicArenaState(config.dynamicArenas ?? false, this.arena);
     this.fighterConfigs = resolveInitialConfigs(config);
 
     this.players = this.buildInitialPlayers();
@@ -182,7 +190,7 @@ export class World {
       this.seed = overrides.seed;
     }
     if (overrides.arenaId !== undefined) {
-      this.arena = getArenaById(overrides.arenaId);
+      this.arenaSelection = overrides.arenaId;
     }
     if (overrides.stocks !== undefined) {
       this.maxStocks = clampStocks(overrides.stocks);
@@ -190,6 +198,10 @@ export class World {
     if (overrides.friendlyFire !== undefined) {
       this.friendlyFire = overrides.friendlyFire;
     }
+    const nextDynamicEnabled =
+      overrides.dynamicArenas !== undefined
+        ? overrides.dynamicArenas
+        : this.dynamicArena.enabled;
     if (overrides.fighters !== undefined) {
       this.fighterConfigs = sanitizeFighterConfigs(overrides.fighters);
     } else if (overrides.p1CharacterId !== undefined || overrides.p2CharacterId !== undefined) {
@@ -203,6 +215,7 @@ export class World {
 
     this.tick = 0;
     this.rng = new SeededRng(this.seed);
+    this.arena = resolveArenaSelection(this.arenaSelection, this.rng);
     this.hitstopTicksRemaining = 0;
     this.nextAttackInstanceId = 1;
     this.nextProjectileId = 1;
@@ -212,12 +225,13 @@ export class World {
     this.outcome = null;
     this.winnerId = null;
     this.winnerTeam = null;
+    this.dynamicArena = createInitialDynamicArenaState(nextDynamicEnabled, this.arena);
     this.pendingEvents = [];
     this.players = this.buildInitialPlayers();
     this.emitEvent({ type: 'match_started', tick: 0, arenaId: this.arena.id });
   }
 
-  public setArena(arenaId: ArenaDefinition['id']): void {
+  public setArena(arenaId: ArenaSelectionId): void {
     this.reset({ arenaId });
   }
 

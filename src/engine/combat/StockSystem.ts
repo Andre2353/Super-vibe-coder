@@ -1,3 +1,7 @@
+import {
+  onArenaKoOccurred,
+  resolveDynamicRespawnPoint,
+} from '../arena/DynamicArenaSystem';
 import { RESPAWN_CONFIG, SPECIAL_COOLDOWN_CONFIG } from '../config/CombatConfig';
 import { LOCOMOTION_CONFIG } from '../config/PhysicsConfig';
 import {
@@ -17,7 +21,10 @@ export const RESPAWN_PLATFORM_DURATION_TICKS = RESPAWN_CONFIG.PLATFORM_DURATION_
  * respawns with 120-tick invulnerability, and Team Victory condition.
  */
 export function resolveBlastZonesAndMatchOutcome(world: World): void {
-  const bz = world.arena.blastZones;
+  const baseBz = world.arena.blastZones;
+  const bz = world.dynamicArena.enabled
+    ? { ...baseBz, bottom: Math.min(baseBz.bottom, world.dynamicArena.dynamicBlastBottomY) }
+    : baseBz;
   const eliminatedThisTick: PlayerRuntime[] = [];
 
   for (const player of world.players) {
@@ -66,6 +73,7 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     player.physics.grabbedLedgeId = null;
     player.physics.wallSliding = false;
 
+    onArenaKoOccurred(world);
     world.emitEvent({
       type: 'ko',
       tick: world.tick,
@@ -132,12 +140,13 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
 }
 
 function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number): void {
-  const respawnPoint = resolveFighterRespawnPoint(
+  const rawRespawnPoint = resolveFighterRespawnPoint(
     world.arena,
     player.team,
     indexInTeam,
     world.players.length
   );
+  const respawnPoint = resolveDynamicRespawnPoint(world, rawRespawnPoint);
   const nearestEnemy = findNearestLivingEnemy(world.players, player, world.friendlyFire);
 
   player.physics.position.x = respawnPoint.x;

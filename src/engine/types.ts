@@ -353,7 +353,83 @@ export type ArenaId =
   | 'bastilha_flutuante'
   | 'ponte_do_abismo'
   | 'santuario_das_ruinas'
-  | 'forja_vulcanica';
+  | 'forja_vulcanica'
+  | 'catedral_do_eclipse'
+  | 'relicario_das_mares';
+
+export type ArenaSelectionId = ArenaId | 'random';
+
+export type ArenaPowerUpId =
+  | 'wind_banner'
+  | 'void_anchor'
+  | 'solar_relic'
+  | 'slag_core'
+  | 'creator_prism'
+  | 'tide_pearl';
+
+export type ArenaHazardPhase = 'idle' | 'telegraph' | 'active' | 'recover';
+
+export interface NeutralMinionRuntime {
+  id: number;
+  teamId: null;
+  position: Vector2;
+  previousPosition: Vector2;
+  velocity: Vector2;
+  facing: FacingDirection;
+  attackCooldownTicks: number;
+  lifeTicks: number;
+  active: boolean;
+}
+
+export interface ArenaPowerUpRuntime {
+  id: number;
+  kind: ArenaPowerUpId;
+  position: Vector2;
+  lifeTicks: number;
+  active: boolean;
+}
+
+export interface ActiveArenaBuff {
+  kind: ArenaPowerUpId;
+  ticksRemaining: number;
+}
+
+export interface DynamicArenaState {
+  enabled: boolean;
+  resolvedArenaId: ArenaId;
+  phase: ArenaHazardPhase;
+  phaseTicks: number;
+  ticksSinceLastKo: number;
+  activeTierIndex: number;
+  collapsedPlatformIds: string[];
+  solidifiedPlatformIds: string[];
+  glyphPolaritySign: -1 | 1;
+  lavaLevelY: number;
+  dynamicBlastBottomY: number;
+  counterweightAngleRad: number;
+  counterweightAngularVel: number;
+  windVectorX: number;
+  windVectorY: number;
+  currentDirectionX: -1 | 1;
+  pendulumAngleRad: number;
+  pendulumX: number;
+  nextEntityId: number;
+  powerUpCooldownTicks: number;
+  powerUp: ArenaPowerUpRuntime | null;
+  minions: NeutralMinionRuntime[];
+  buffsBySlot: Record<number, ActiveArenaBuff | null>;
+}
+
+export interface DynamicArenaHudSummary {
+  enabled: boolean;
+  hazardName: string;
+  phase: ArenaHazardPhase;
+  label: string;
+  lavaPercent: number;
+  minionCount: number;
+  minionCountdownSec: number;
+  activePowerUpName: string | null;
+}
 
 export interface ArenaDefinition {
   id: ArenaId;
@@ -544,5 +620,7 @@ export interface MatchHudSnapshot {
   debugEnabled: boolean;
   fps: number;
   cpuDifficulty: CpuDifficulty;
+  dynamicArenas?: boolean;
+  dynamicArena?: DynamicArenaHudSummary;
   players: PlayerHudSnapshot[];
 }

@@ -1,3 +1,4 @@
+import { getActiveArenaBuff } from '../arena/DynamicArenaSystem';
 import {
   INPUT_BUFFER_CONFIG,
   RESPAWN_CONFIG,
@@ -414,9 +415,20 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
       hitbox.attack.damage,
       target.physics.grounded
     );
+    const atkBuff = getActiveArenaBuff(world, attacker.slotId);
+    const defBuff = getActiveArenaBuff(world, target.slotId);
+    const buffDmgMult = atkBuff?.kind === 'slag_core' ? 1.14 : 1;
+    const buffKbMult = atkBuff?.kind === 'solar_relic' ? 1.1 : 1;
+    const defHkbMult = defBuff?.kind === 'void_anchor' ? 0.78 : 1;
+
     const effectiveDamage = Math.max(
       1,
-      Math.round(hitbox.attack.damage * outgoing.damageMultiplier * incoming.damageMultiplier)
+      Math.round(
+        hitbox.attack.damage *
+          outgoing.damageMultiplier *
+          incoming.damageMultiplier *
+          buffDmgMult
+      )
     );
     const newDamage = applyPercentageDamage(target.combat.damage, effectiveDamage);
     target.combat.damage = newDamage;
@@ -432,14 +444,23 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
         effectiveDamage
       ) *
       outgoing.kbMultiplier *
-      incoming.kbMultiplier;
+      incoming.kbMultiplier *
+      buffKbMult;
     const rawLaunchVector = calculateLaunchVector(
       launchSpeed,
       hitbox.attack.launchAngle,
       hitbox.facing
     );
+    // Santuário das Ruínas glyph polarity shifts horizontal launch slightly in central zone
+    const polarityShift =
+      world.dynamicArena.enabled &&
+      world.arena.id === 'santuario_das_ruinas' &&
+      world.dynamicArena.phase === 'active' &&
+      Math.abs(target.physics.position.x - 800) < 180
+        ? world.dynamicArena.glyphPolaritySign * 42
+        : 0;
     const launchVector = {
-      x: rawLaunchVector.x * incoming.horizontalKbMultiplier,
+      x: rawLaunchVector.x * incoming.horizontalKbMultiplier * defHkbMult + polarityShift,
       y: rawLaunchVector.y,
     };
     const rawHitstunTicks = incoming.ignoreHitstun
