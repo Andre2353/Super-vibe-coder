@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "3.1.0",
   "source": "/assets/roster-4x4-ref.jpg",
   "atlas": "/assets/roster-4x4-atlas.png",
   "sourceDimensions": {
@@ -10,11 +10,25 @@
   "frameHeight": 128,
   "portraitSize": 96,
   "states": [
-    "IDLE",
-    "RUN",
-    "JUMP",
-    "ATTACK",
-    "HURT"
+    "idle",
+    "run",
+    "dash_start",
+    "dash_pivot",
+    "jump_up",
+    "fall",
+    "fast_fall",
+    "wall_slide",
+    "ledge_hang",
+    "dodge",
+    "air_dodge",
+    "hitstun",
+    "tumble",
+    "landing_lag",
+    "attack",
+    "special_windup",
+    "special_active",
+    "ko",
+    "respawn"
   ],
   "grid": {
     "rows": [
@@ -42,79 +56,263 @@
       },
       "spritesheet": "/assets/sprites/samurai.png",
       "portrait": "/assets/portraits/samurai.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 11,
-            "width": 196,
-            "height": 166
+            "left": 37,
+            "top": 19,
+            "width": 140,
+            "height": 152
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 11,
-            "width": 196,
-            "height": 166
+            "left": 31,
+            "top": 24,
+            "width": 140,
+            "height": 147
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 11,
-            "width": 196,
-            "height": 166
+            "left": 9,
+            "top": 35,
+            "width": 173,
+            "height": 136
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 11,
-            "width": 196,
-            "height": 166
+            "left": 23,
+            "top": 36,
+            "width": 154,
+            "height": 135
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
+            "left": 39,
             "top": 11,
-            "width": 196,
-            "height": 166
+            "width": 133,
+            "height": 157
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 37,
+            "top": 16,
+            "width": 127,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 16,
+            "width": 134,
+            "height": 135
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 54,
+            "top": 12,
+            "width": 106,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 37,
+            "top": 13,
+            "width": 150,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 41,
+            "top": 58,
+            "width": 131,
+            "height": 108
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 12,
+            "width": 156,
+            "height": 158
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 45,
+            "top": 18,
+            "width": 109,
+            "height": 152
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 154,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 30,
+            "top": 43,
+            "width": 137,
+            "height": 131
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 12,
+            "top": 32,
+            "width": 187,
+            "height": 142
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 23,
+            "top": 31,
+            "width": 123,
+            "height": 143
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 7,
+            "top": 18,
+            "width": 199,
+            "height": 156
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 23,
+            "width": 179,
+            "height": 141
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 34,
+            "top": 5,
+            "width": 126,
+            "height": 172
           }
         }
       }
@@ -128,79 +326,263 @@
       },
       "spritesheet": "/assets/sprites/elfo.png",
       "portrait": "/assets/portraits/elfo.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 105,
-            "top": 6,
-            "width": 140,
-            "height": 170
+            "left": 57,
+            "top": 20,
+            "width": 114,
+            "height": 151
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 105,
-            "top": 6,
-            "width": 140,
-            "height": 170
+            "left": 32,
+            "top": 30,
+            "width": 154,
+            "height": 141
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 105,
-            "top": 6,
-            "width": 140,
-            "height": 170
+            "left": 9,
+            "top": 43,
+            "width": 173,
+            "height": 128
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 105,
-            "top": 6,
-            "width": 140,
-            "height": 170
+            "left": 23,
+            "top": 42,
+            "width": 155,
+            "height": 129
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 105,
-            "top": 6,
-            "width": 140,
-            "height": 170
+            "left": 42,
+            "top": 15,
+            "width": 129,
+            "height": 154
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 27,
+            "top": 16,
+            "width": 146,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 17,
+            "width": 152,
+            "height": 134
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 30,
+            "top": 13,
+            "width": 130,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 59,
+            "top": 13,
+            "width": 128,
+            "height": 164
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 58,
+            "width": 134,
+            "height": 107
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 19,
+            "width": 156,
+            "height": 151
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 50,
+            "top": 22,
+            "width": 107,
+            "height": 148
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 143,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 45,
+            "top": 26,
+            "width": 131,
+            "height": 148
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 23,
+            "top": 14,
+            "width": 183,
+            "height": 160
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 32,
+            "top": 9,
+            "width": 162,
+            "height": 165
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 10,
+            "top": 20,
+            "width": 192,
+            "height": 154
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 18,
+            "top": 23,
+            "width": 168,
+            "height": 140
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 36,
+            "top": 10,
+            "width": 138,
+            "height": 165
           }
         }
       }
@@ -214,79 +596,263 @@
       },
       "spritesheet": "/assets/sprites/elfo_negro.png",
       "portrait": "/assets/portraits/elfo_negro.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 75,
-            "top": 30,
-            "width": 170,
-            "height": 146
+            "left": 23,
+            "top": 28,
+            "width": 169,
+            "height": 148
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 75,
-            "top": 30,
-            "width": 170,
-            "height": 146
+            "left": 33,
+            "top": 31,
+            "width": 144,
+            "height": 140
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 75,
-            "top": 30,
-            "width": 170,
-            "height": 146
+            "left": 9,
+            "top": 44,
+            "width": 192,
+            "height": 127
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 75,
-            "top": 30,
-            "width": 170,
-            "height": 146
+            "left": 23,
+            "top": 44,
+            "width": 154,
+            "height": 127
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 75,
-            "top": 30,
-            "width": 170,
-            "height": 146
+            "left": 30,
+            "top": 16,
+            "width": 148,
+            "height": 153
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 27,
+            "top": 16,
+            "width": 138,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 32,
+            "top": 16,
+            "width": 140,
+            "height": 131
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 26,
+            "top": 12,
+            "width": 134,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 30,
+            "top": 14,
+            "width": 157,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 33,
+            "top": 58,
+            "width": 139,
+            "height": 107
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 16,
+            "top": 19,
+            "width": 155,
+            "height": 151
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 46,
+            "top": 29,
+            "width": 108,
+            "height": 141
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 142,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 27,
+            "top": 61,
+            "width": 156,
+            "height": 112
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 7,
+            "top": 34,
+            "width": 191,
+            "height": 139
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 24,
+            "top": 36,
+            "width": 132,
+            "height": 138
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 6,
+            "top": 15,
+            "width": 198,
+            "height": 159
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 18,
+            "top": 23,
+            "width": 165,
+            "height": 140
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 8,
+            "width": 177,
+            "height": 167
           }
         }
       }
@@ -300,79 +866,263 @@
       },
       "spritesheet": "/assets/sprites/assassino.png",
       "portrait": "/assets/portraits/assassino.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 32,
-            "width": 194,
+            "left": 9,
+            "top": 31,
+            "width": 193,
             "height": 144
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 32,
-            "width": 194,
-            "height": 144
+            "left": 38,
+            "top": 33,
+            "width": 149,
+            "height": 138
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 32,
-            "width": 194,
-            "height": 144
+            "left": 9,
+            "top": 46,
+            "width": 173,
+            "height": 125
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 32,
-            "width": 194,
-            "height": 144
+            "left": 15,
+            "top": 45,
+            "width": 162,
+            "height": 126
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 32,
-            "width": 194,
-            "height": 144
+            "left": 29,
+            "top": 17,
+            "width": 152,
+            "height": 151
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 38,
+            "top": 16,
+            "width": 131,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 15,
+            "width": 158,
+            "height": 155
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 29,
+            "top": 12,
+            "width": 131,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 52,
+            "top": 13,
+            "width": 135,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 58,
+            "width": 128,
+            "height": 107
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 16,
+            "top": 20,
+            "width": 154,
+            "height": 150
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 50,
+            "top": 31,
+            "width": 104,
+            "height": 139
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 38,
+            "width": 150,
+            "height": 132
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 22,
+            "top": 47,
+            "width": 152,
+            "height": 127
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 43,
+            "width": 187,
+            "height": 130
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 19,
+            "top": 14,
+            "width": 165,
+            "height": 160
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 0,
+            "top": 26,
+            "width": 202,
+            "height": 148
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 23,
+            "width": 165,
+            "height": 141
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 12,
+            "width": 175,
+            "height": 163
           }
         }
       }
@@ -386,79 +1136,263 @@
       },
       "spritesheet": "/assets/sprites/monge.png",
       "portrait": "/assets/portraits/monge.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 29,
-            "width": 164,
-            "height": 148
+            "left": 13,
+            "top": 27,
+            "width": 165,
+            "height": 147
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 29,
-            "width": 164,
-            "height": 148
+            "left": 32,
+            "top": 34,
+            "width": 143,
+            "height": 137
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 29,
-            "width": 164,
-            "height": 148
+            "left": 9,
+            "top": 47,
+            "width": 173,
+            "height": 124
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 29,
-            "width": 164,
-            "height": 148
+            "left": 23,
+            "top": 46,
+            "width": 171,
+            "height": 125
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 29,
-            "width": 164,
-            "height": 148
+            "left": 25,
+            "top": 14,
+            "width": 158,
+            "height": 154
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 41,
+            "top": 16,
+            "width": 123,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 15,
+            "width": 144,
+            "height": 155
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 26,
+            "top": 12,
+            "width": 134,
+            "height": 161
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 60,
+            "top": 14,
+            "width": 128,
+            "height": 162
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 27,
+            "top": 58,
+            "width": 161,
+            "height": 108
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 21,
+            "width": 166,
+            "height": 149
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 50,
+            "top": 30,
+            "width": 104,
+            "height": 140
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 138,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 18,
+            "top": 49,
+            "width": 170,
+            "height": 125
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 12,
+            "top": 33,
+            "width": 192,
+            "height": 140
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 13,
+            "top": 28,
+            "width": 190,
+            "height": 147
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 10,
+            "top": 17,
+            "width": 202,
+            "height": 157
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 23,
+            "width": 165,
+            "height": 141
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 19,
+            "top": 26,
+            "width": 153,
+            "height": 149
           }
         }
       }
@@ -472,78 +1406,262 @@
       },
       "spritesheet": "/assets/sprites/barbaro.png",
       "portrait": "/assets/portraits/barbaro.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 82,
-            "top": 15,
-            "width": 190,
-            "height": 162
+            "left": 46,
+            "top": 30,
+            "width": 153,
+            "height": 142
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 82,
-            "top": 15,
-            "width": 190,
-            "height": 162
+            "left": 35,
+            "top": 32,
+            "width": 162,
+            "height": 139
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 82,
-            "top": 15,
-            "width": 190,
-            "height": 162
+            "left": 9,
+            "top": 43,
+            "width": 191,
+            "height": 128
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 82,
-            "top": 15,
-            "width": 190,
-            "height": 162
+            "left": 23,
+            "top": 45,
+            "width": 162,
+            "height": 126
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 82,
-            "top": 15,
-            "width": 190,
+            "left": 24,
+            "top": 8,
+            "width": 125,
+            "height": 160
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 43,
+            "top": 11,
+            "width": 159,
+            "height": 157
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 25,
+            "top": 16,
+            "width": 164,
+            "height": 151
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 44,
+            "top": 12,
+            "width": 116,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 46,
+            "top": 13,
+            "width": 142,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 46,
+            "top": 57,
+            "width": 122,
+            "height": 109
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 21,
+            "width": 156,
+            "height": 149
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 38,
+            "top": 28,
+            "width": 116,
+            "height": 142
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 139,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 33,
+            "top": 55,
+            "width": 164,
+            "height": 120
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 14,
+            "top": 27,
+            "width": 183,
+            "height": 148
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 14,
+            "width": 141,
+            "height": 161
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 4,
+            "top": 17,
+            "width": 202,
+            "height": 158
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 12,
+            "top": 17,
+            "width": 186,
+            "height": 152
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 40,
+            "top": 13,
+            "width": 154,
             "height": 162
           }
         }
@@ -558,79 +1676,263 @@
       },
       "spritesheet": "/assets/sprites/ogro.png",
       "portrait": "/assets/portraits/ogro.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 84,
-            "top": 1,
-            "width": 178,
-            "height": 177
+            "left": 43,
+            "top": 7,
+            "width": 136,
+            "height": 165
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 84,
-            "top": 1,
-            "width": 178,
-            "height": 177
+            "left": 49,
+            "top": 34,
+            "width": 129,
+            "height": 137
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 84,
-            "top": 1,
-            "width": 178,
-            "height": 177
+            "left": 8,
+            "top": 49,
+            "width": 179,
+            "height": 122
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 84,
-            "top": 1,
-            "width": 178,
-            "height": 177
+            "left": 17,
+            "top": 49,
+            "width": 160,
+            "height": 122
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 84,
-            "top": 1,
-            "width": 178,
-            "height": 177
+            "left": 42,
+            "top": 4,
+            "width": 139,
+            "height": 171
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 38,
+            "top": 16,
+            "width": 133,
+            "height": 153
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 32,
+            "top": 16,
+            "width": 145,
+            "height": 143
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 12,
+            "width": 129,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 13,
+            "width": 146,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 41,
+            "top": 82,
+            "width": 125,
+            "height": 83
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 21,
+            "width": 159,
+            "height": 149
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 37,
+            "top": 28,
+            "width": 128,
+            "height": 142
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 40,
+            "width": 143,
+            "height": 130
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 33,
+            "top": 67,
+            "width": 143,
+            "height": 108
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 10,
+            "top": 43,
+            "width": 197,
+            "height": 131
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 12,
+            "top": 7,
+            "width": 152,
+            "height": 170
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 9,
+            "top": 18,
+            "width": 198,
+            "height": 159
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 22,
+            "width": 176,
+            "height": 142
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 45,
+            "top": 15,
+            "width": 122,
+            "height": 160
           }
         }
       }
@@ -644,79 +1946,263 @@
       },
       "spritesheet": "/assets/sprites/cavalheiro.png",
       "portrait": "/assets/portraits/cavalheiro.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 51,
-            "top": 20,
-            "width": 185,
-            "height": 157
+            "left": 53,
+            "top": 22,
+            "width": 105,
+            "height": 149
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 51,
-            "top": 20,
-            "width": 185,
-            "height": 157
+            "left": 44,
+            "top": 33,
+            "width": 133,
+            "height": 138
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 51,
-            "top": 20,
-            "width": 185,
-            "height": 157
+            "left": 9,
+            "top": 45,
+            "width": 173,
+            "height": 126
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 51,
-            "top": 20,
-            "width": 185,
-            "height": 157
+            "left": 18,
+            "top": 44,
+            "width": 159,
+            "height": 127
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
+            "left": 50,
+            "top": 17,
+            "width": 113,
+            "height": 153
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 40,
+            "top": 16,
+            "width": 124,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 16,
+            "width": 139,
+            "height": 151
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 41,
+            "top": 12,
+            "width": 119,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 61,
+            "top": 14,
+            "width": 126,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 58,
+            "width": 124,
+            "height": 108
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 21,
+            "width": 156,
+            "height": 149
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 48,
+            "top": 29,
+            "width": 106,
+            "height": 141
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 138,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 43,
+            "top": 54,
+            "width": 119,
+            "height": 119
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 23,
+            "top": 32,
+            "width": 177,
+            "height": 142
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 13,
+            "top": 30,
+            "width": 159,
+            "height": 144
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 0,
+            "top": 18,
+            "width": 194,
+            "height": 156
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 19,
+            "top": 23,
+            "width": 163,
+            "height": 141
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
             "left": 51,
-            "top": 20,
-            "width": 185,
-            "height": 157
+            "top": 10,
+            "width": 107,
+            "height": 165
           }
         }
       }
@@ -730,79 +2216,263 @@
       },
       "spritesheet": "/assets/sprites/paladino.png",
       "portrait": "/assets/portraits/paladino.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 80,
-            "top": 14,
-            "width": 195,
-            "height": 164
+            "left": 31,
+            "top": 26,
+            "width": 173,
+            "height": 148
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 80,
-            "top": 14,
-            "width": 195,
-            "height": 164
+            "left": 44,
+            "top": 35,
+            "width": 153,
+            "height": 136
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 80,
-            "top": 14,
-            "width": 195,
-            "height": 164
+            "left": 9,
+            "top": 47,
+            "width": 173,
+            "height": 124
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 80,
-            "top": 14,
-            "width": 195,
-            "height": 164
+            "left": 23,
+            "top": 45,
+            "width": 177,
+            "height": 126
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 80,
+            "left": 30,
+            "top": 8,
+            "width": 139,
+            "height": 160
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 44,
             "top": 14,
-            "width": 195,
-            "height": 164
+            "width": 120,
+            "height": 158
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 19,
+            "top": 14,
+            "width": 166,
+            "height": 157
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 45,
+            "top": 13,
+            "width": 115,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 61,
+            "top": 13,
+            "width": 126,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 59,
+            "width": 124,
+            "height": 107
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 20,
+            "width": 157,
+            "height": 150
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 47,
+            "top": 32,
+            "width": 114,
+            "height": 138
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 143,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 48,
+            "top": 68,
+            "width": 116,
+            "height": 106
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 18,
+            "top": 44,
+            "width": 183,
+            "height": 131
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 21,
+            "top": 0,
+            "width": 143,
+            "height": 174
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 9,
+            "top": 0,
+            "width": 198,
+            "height": 177
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 23,
+            "width": 165,
+            "height": 141
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 51,
+            "top": 0,
+            "width": 110,
+            "height": 174
           }
         }
       }
@@ -816,78 +2486,262 @@
       },
       "spritesheet": "/assets/sprites/necromante.png",
       "portrait": "/assets/portraits/necromante.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 77,
-            "top": 8,
-            "width": 169,
-            "height": 169
+            "left": 26,
+            "top": 11,
+            "width": 163,
+            "height": 163
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 77,
-            "top": 8,
-            "width": 169,
-            "height": 169
+            "left": 32,
+            "top": 31,
+            "width": 173,
+            "height": 140
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 77,
-            "top": 8,
-            "width": 169,
-            "height": 169
+            "left": 9,
+            "top": 45,
+            "width": 181,
+            "height": 126
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 77,
-            "top": 8,
-            "width": 169,
-            "height": 169
+            "left": 23,
+            "top": 40,
+            "width": 166,
+            "height": 131
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 77,
-            "top": 8,
-            "width": 169,
+            "left": 30,
+            "top": 7,
+            "width": 159,
+            "height": 161
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 27,
+            "top": 16,
+            "width": 164,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 32,
+            "top": 16,
+            "width": 165,
+            "height": 144
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 21,
+            "top": 12,
+            "width": 139,
+            "height": 165
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 29,
+            "top": 13,
+            "width": 158,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 58,
+            "width": 124,
+            "height": 107
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 19,
+            "width": 155,
+            "height": 151
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 43,
+            "top": 30,
+            "width": 116,
+            "height": 140
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 142,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 12,
+            "top": 62,
+            "width": 185,
+            "height": 113
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 3,
+            "top": 31,
+            "width": 206,
+            "height": 143
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 23,
+            "top": 0,
+            "width": 157,
+            "height": 174
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 4,
+            "top": 32,
+            "width": 199,
+            "height": 142
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 18,
+            "top": 23,
+            "width": 165,
+            "height": 141
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 40,
+            "top": 6,
+            "width": 129,
             "height": 169
           }
         }
@@ -902,17 +2756,19 @@
       },
       "spritesheet": "/assets/sprites/mago.png",
       "portrait": "/assets/portraits/mago.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": false,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
@@ -925,7 +2781,7 @@
             "height": 169
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
@@ -938,7 +2794,7 @@
             "height": 169
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
@@ -951,7 +2807,7 @@
             "height": 169
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
@@ -964,9 +2820,191 @@
             "height": 169
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 88,
+            "top": 8,
+            "width": 145,
+            "height": 169
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
           "y": 0,
           "width": 128,
           "height": 128,
@@ -980,87 +3018,271 @@
       }
     },
     {
-      "id": "arqueiro",
-      "name": "Arqueiro",
+      "id": "cronomante",
+      "name": "Cronomante",
       "gridCell": {
         "row": 2,
         "col": 3
       },
-      "spritesheet": "/assets/sprites/arqueiro.png",
-      "portrait": "/assets/portraits/arqueiro.png",
-      "sheetWidth": 640,
+      "spritesheet": "/assets/sprites/cronomante.png",
+      "portrait": "/assets/portraits/cronomante.png",
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 109,
-            "top": 4,
-            "width": 140,
-            "height": 173
+            "left": 55,
+            "top": 21,
+            "width": 114,
+            "height": 150
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 109,
-            "top": 4,
-            "width": 140,
-            "height": 173
+            "left": 32,
+            "top": 30,
+            "width": 171,
+            "height": 141
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 109,
-            "top": 4,
-            "width": 140,
-            "height": 173
+            "left": 9,
+            "top": 41,
+            "width": 173,
+            "height": 130
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 109,
-            "top": 4,
-            "width": 140,
-            "height": 173
+            "left": 15,
+            "top": 43,
+            "width": 162,
+            "height": 128
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 109,
-            "top": 4,
-            "width": 140,
-            "height": 173
+            "left": 41,
+            "top": 16,
+            "width": 145,
+            "height": 152
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 27,
+            "top": 16,
+            "width": 137,
+            "height": 156
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 15,
+            "width": 148,
+            "height": 158
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 44,
+            "top": 12,
+            "width": 116,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 13,
+            "width": 145,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 41,
+            "top": 59,
+            "width": 127,
+            "height": 107
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 19,
+            "width": 156,
+            "height": 151
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 24,
+            "width": 141,
+            "height": 146
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 154,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 21,
+            "top": 62,
+            "width": 162,
+            "height": 115
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 11,
+            "top": 14,
+            "width": 200,
+            "height": 160
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 28,
+            "top": 9,
+            "width": 160,
+            "height": 165
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 10,
+            "top": 7,
+            "width": 192,
+            "height": 167
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 23,
+            "width": 180,
+            "height": 150
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 41,
+            "top": 10,
+            "width": 130,
+            "height": 165
           }
         }
       }
@@ -1074,79 +3296,263 @@
       },
       "spritesheet": "/assets/sprites/ladino.png",
       "portrait": "/assets/portraits/ladino.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 95,
+            "left": 32,
             "top": 25,
             "width": 151,
-            "height": 151
+            "height": 150
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 95,
-            "top": 25,
-            "width": 151,
-            "height": 151
+            "left": 32,
+            "top": 31,
+            "width": 149,
+            "height": 140
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 95,
-            "top": 25,
-            "width": 151,
-            "height": 151
+            "left": 9,
+            "top": 44,
+            "width": 173,
+            "height": 127
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 95,
-            "top": 25,
-            "width": 151,
-            "height": 151
+            "left": 18,
+            "top": 44,
+            "width": 159,
+            "height": 127
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 95,
-            "top": 25,
-            "width": 151,
+            "left": 42,
+            "top": 16,
+            "width": 119,
+            "height": 152
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 27,
+            "top": 15,
+            "width": 137,
+            "height": 157
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 15,
+            "width": 122,
+            "height": 124
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 13,
+            "width": 118,
+            "height": 157
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 43,
+            "top": 13,
+            "width": 144,
+            "height": 164
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 41,
+            "top": 58,
+            "width": 125,
+            "height": 108
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 19,
+            "width": 156,
             "height": 151
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 47,
+            "top": 28,
+            "width": 107,
+            "height": 142
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 42,
+            "width": 142,
+            "height": 128
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 33,
+            "top": 68,
+            "width": 137,
+            "height": 106
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 11,
+            "top": 29,
+            "width": 196,
+            "height": 145
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 29,
+            "width": 163,
+            "height": 145
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 14,
+            "top": 20,
+            "width": 189,
+            "height": 154
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 23,
+            "width": 166,
+            "height": 141
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 42,
+            "top": 10,
+            "width": 118,
+            "height": 165
           }
         }
       }
@@ -1160,79 +3566,263 @@
       },
       "spritesheet": "/assets/sprites/valkyrie.png",
       "portrait": "/assets/portraits/valkyrie.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 4,
-            "width": 152,
-            "height": 173
+            "left": 22,
+            "top": 10,
+            "width": 144,
+            "height": 163
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 4,
-            "width": 152,
-            "height": 173
+            "left": 30,
+            "top": 15,
+            "width": 172,
+            "height": 156
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 4,
-            "width": 152,
-            "height": 173
+            "left": 9,
+            "top": 31,
+            "width": 196,
+            "height": 140
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 4,
-            "width": 152,
-            "height": 173
+            "left": 18,
+            "top": 32,
+            "width": 160,
+            "height": 139
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 67,
-            "top": 4,
-            "width": 152,
-            "height": 173
+            "left": 40,
+            "top": 10,
+            "width": 148,
+            "height": 160
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 36,
+            "top": 8,
+            "width": 128,
+            "height": 164
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 14,
+            "width": 159,
+            "height": 157
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 43,
+            "top": 13,
+            "width": 117,
+            "height": 157
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 51,
+            "top": 13,
+            "width": 137,
+            "height": 163
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 36,
+            "top": 49,
+            "width": 166,
+            "height": 116
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 16,
+            "top": 8,
+            "width": 156,
+            "height": 162
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 38,
+            "top": 19,
+            "width": 126,
+            "height": 151
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 35,
+            "top": 30,
+            "width": 158,
+            "height": 140
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 19,
+            "top": 38,
+            "width": 163,
+            "height": 136
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 24,
+            "width": 191,
+            "height": 150
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 13,
+            "top": 3,
+            "width": 159,
+            "height": 171
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 24,
+            "width": 195,
+            "height": 150
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 8,
+            "top": 23,
+            "width": 193,
+            "height": 146
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 5,
+            "width": 141,
+            "height": 168
           }
         }
       }
@@ -1246,17 +3836,19 @@
       },
       "spritesheet": "/assets/sprites/druida.png",
       "portrait": "/assets/portraits/druida.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": false,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
@@ -1269,7 +3861,7 @@
             "height": 171
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
@@ -1282,7 +3874,7 @@
             "height": 171
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
@@ -1295,7 +3887,7 @@
             "height": 171
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
@@ -1308,9 +3900,191 @@
             "height": 171
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 103,
+            "top": 6,
+            "width": 171,
+            "height": 171
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
           "y": 0,
           "width": 128,
           "height": 128,
@@ -1332,79 +4106,263 @@
       },
       "spritesheet": "/assets/sprites/golem.png",
       "portrait": "/assets/portraits/golem.png",
-      "sheetWidth": 640,
+      "sheetWidth": 2432,
       "sheetHeight": 128,
       "frameWidth": 128,
       "frameHeight": 128,
-      "stateCount": 5,
+      "stateCount": 19,
+      "multiPoseSheet": true,
+      "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
         "y": 0.9688
       },
       "states": {
-        "IDLE": {
+        "idle": {
           "index": 0,
           "x": 0,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 13,
-            "width": 190,
-            "height": 164
+            "left": 27,
+            "top": 37,
+            "width": 157,
+            "height": 136
           }
         },
-        "RUN": {
+        "run": {
           "index": 1,
           "x": 128,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 13,
-            "width": 190,
-            "height": 164
+            "left": 32,
+            "top": 36,
+            "width": 157,
+            "height": 135
           }
         },
-        "JUMP": {
+        "dash_start": {
           "index": 2,
           "x": 256,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 13,
-            "width": 190,
-            "height": 164
+            "left": 6,
+            "top": 44,
+            "width": 192,
+            "height": 127
           }
         },
-        "ATTACK": {
+        "dash_pivot": {
           "index": 3,
           "x": 384,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 13,
-            "width": 190,
-            "height": 164
+            "left": 14,
+            "top": 53,
+            "width": 175,
+            "height": 118
           }
         },
-        "HURT": {
+        "jump_up": {
           "index": 4,
           "x": 512,
           "y": 0,
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 68,
-            "top": 13,
-            "width": 190,
-            "height": 164
+            "left": 35,
+            "top": 14,
+            "width": 144,
+            "height": 161
+          }
+        },
+        "fall": {
+          "index": 5,
+          "x": 640,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 25,
+            "top": 16,
+            "width": 166,
+            "height": 151
+          }
+        },
+        "fast_fall": {
+          "index": 6,
+          "x": 768,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 12,
+            "top": 8,
+            "width": 173,
+            "height": 159
+          }
+        },
+        "wall_slide": {
+          "index": 7,
+          "x": 896,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 40,
+            "top": 12,
+            "width": 120,
+            "height": 158
+          }
+        },
+        "ledge_hang": {
+          "index": 8,
+          "x": 1024,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 59,
+            "top": 12,
+            "width": 130,
+            "height": 165
+          }
+        },
+        "dodge": {
+          "index": 9,
+          "x": 1152,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 37,
+            "top": 48,
+            "width": 140,
+            "height": 122
+          }
+        },
+        "air_dodge": {
+          "index": 10,
+          "x": 1280,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 15,
+            "top": 21,
+            "width": 164,
+            "height": 149
+          }
+        },
+        "hitstun": {
+          "index": 11,
+          "x": 1408,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 30,
+            "top": 31,
+            "width": 142,
+            "height": 139
+          }
+        },
+        "tumble": {
+          "index": 12,
+          "x": 1536,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 33,
+            "top": 32,
+            "width": 146,
+            "height": 138
+          }
+        },
+        "landing_lag": {
+          "index": 13,
+          "x": 1664,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 16,
+            "top": 57,
+            "width": 178,
+            "height": 118
+          }
+        },
+        "attack": {
+          "index": 14,
+          "x": 1792,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 12,
+            "top": 39,
+            "width": 194,
+            "height": 135
+          }
+        },
+        "special_windup": {
+          "index": 15,
+          "x": 1920,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 48,
+            "top": 4,
+            "width": 114,
+            "height": 170
+          }
+        },
+        "special_active": {
+          "index": 16,
+          "x": 2048,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 8,
+            "top": 63,
+            "width": 191,
+            "height": 114
+          }
+        },
+        "ko": {
+          "index": 17,
+          "x": 2176,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 17,
+            "top": 22,
+            "width": 164,
+            "height": 142
+          }
+        },
+        "respawn": {
+          "index": 18,
+          "x": 2304,
+          "y": 0,
+          "width": 128,
+          "height": 128,
+          "sourceBBox": {
+            "left": 31,
+            "top": 12,
+            "width": 149,
+            "height": 162
           }
         }
       }

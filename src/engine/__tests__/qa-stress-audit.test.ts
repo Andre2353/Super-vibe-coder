@@ -70,7 +70,7 @@ describe('QA Exhaustive Stress Audit — All 16 Fighters x 4 Arenas x 3v3 Chaos'
           { slotId: 0, characterId: 'elfo', team: 'blue', controlType: 'cpu', cpuDifficulty: 'hard' },
           { slotId: 1, characterId: 'mago', team: 'blue', controlType: 'cpu', cpuDifficulty: 'hard' },
           { slotId: 2, characterId: 'druida', team: 'blue', controlType: 'cpu', cpuDifficulty: 'hard' },
-          { slotId: 3, characterId: 'arqueiro', team: 'red', controlType: 'cpu', cpuDifficulty: 'hard' },
+          { slotId: 3, characterId: 'cronomante', team: 'red', controlType: 'cpu', cpuDifficulty: 'hard' },
           { slotId: 4, characterId: 'cavalheiro', team: 'red', controlType: 'cpu', cpuDifficulty: 'hard' },
           { slotId: 5, characterId: 'necromante', team: 'red', controlType: 'cpu', cpuDifficulty: 'hard' },
         ],

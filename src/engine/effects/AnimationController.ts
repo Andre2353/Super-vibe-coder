@@ -14,10 +14,9 @@ export interface ProceduralPoseTransform {
 }
 
 /**
- * Computes crisp procedural secondary motion across ALL 18 PlayerAction states
- * (idle, run, dash_start, dash_pivot, jump_up, fall, fast_fall, wall_slide,
- * ledge_hang, dodge, air_dodge, hitstun, tumble, landing_lag, special_windup,
- * attack, respawn, ko), ensuring fighters always read lively and responsive.
+ * Computes subtle complementary secondary motion across ALL 19 PlayerAction states
+ * on top of the dedicated 19-frame pixel-art reaction spritesheet so poses read
+ * fluid without relying on harsh transforms over `idle`.
  *
  * Hitstop vibration is strictly localized to fighters actually frozen or hurt.
  */
@@ -50,44 +49,35 @@ export function computeProceduralPose(
 
   switch (player.currentAction) {
     case 'idle': {
-      const phase = player.stateTicks * 0.12;
+      const phase = player.stateTicks * 0.11;
       const breath = Math.sin(phase);
-      pose.scaleX = 1 - breath * 0.022;
-      pose.scaleY = 1 + breath * 0.03;
-      pose.offsetY = -Math.abs(breath) * 1.6;
+      pose.scaleX = 1 - breath * 0.012;
+      pose.scaleY = 1 + breath * 0.015;
+      pose.offsetY = -Math.abs(breath) * 0.9;
       break;
     }
 
     case 'respawn': {
-      const hover = Math.sin(worldTick * 0.16);
-      pose.offsetY = -2 + hover * 2.5;
-      pose.scaleY = 1 + hover * 0.02;
+      const hover = Math.sin(worldTick * 0.14);
+      pose.offsetY = -2 + hover * 2.0;
       break;
     }
 
     case 'dash_start': {
-      pose.rotationRad = player.physics.facing * 0.18;
-      pose.scaleX = 1.14;
-      pose.scaleY = 0.88;
+      pose.rotationRad = player.physics.facing * 0.04;
       pose.afterimageCount = 2;
       break;
     }
 
     case 'dash_pivot': {
-      pose.rotationRad = -player.physics.facing * 0.14;
-      pose.scaleX = 1.1;
-      pose.scaleY = 0.9;
+      pose.rotationRad = -player.physics.facing * 0.04;
       pose.afterimageCount = 2;
       break;
     }
 
     case 'run': {
-      const stride = player.stateTicks * 0.36;
-      const speedTilt = Math.max(-0.14, Math.min(0.14, player.physics.velocity.x * 0.00028));
-      pose.rotationRad = speedTilt;
-      pose.scaleY = 1 + Math.sin(stride) * 0.04;
-      pose.scaleX = 1 - Math.sin(stride) * 0.025;
-      pose.offsetY = -Math.abs(Math.sin(stride * 0.5)) * 3.0;
+      const stride = player.stateTicks * 0.34;
+      pose.offsetY = -Math.abs(Math.sin(stride * 0.5)) * 1.4;
       if (player.combat.passiveTimerTicks > 0 && player.characterId === 'samurai') {
         pose.afterimageCount = 1;
       }
@@ -95,75 +85,62 @@ export function computeProceduralPose(
     }
 
     case 'jump_up': {
-      const riseFactor = Math.min(1, Math.abs(player.physics.velocity.y) / 760);
-      pose.scaleX = 0.9 - riseFactor * 0.04;
-      pose.scaleY = 1.08 + riseFactor * 0.06;
-      pose.rotationRad = player.physics.facing * 0.06;
+      pose.scaleY = 1.03;
+      pose.scaleX = 0.98;
       break;
     }
 
     case 'fall': {
-      const fallFactor = Math.min(1, Math.max(0, player.physics.velocity.y) / 780);
-      pose.scaleX = 0.94;
-      pose.scaleY = 1.05 + fallFactor * 0.05;
-      pose.rotationRad = -player.physics.facing * (0.04 + fallFactor * 0.04);
+      pose.scaleY = 1.02;
       break;
     }
 
     case 'fast_fall': {
-      pose.scaleX = 0.86;
-      pose.scaleY = 1.16;
-      pose.rotationRad = -player.physics.facing * 0.08;
+      pose.scaleY = 1.04;
       pose.afterimageCount = 1;
       break;
     }
 
     case 'wall_slide': {
-      pose.rotationRad = -player.physics.wallNormalX * 0.1;
-      pose.scaleX = 0.92;
-      pose.scaleY = 1.06;
-      pose.offsetX = player.physics.wallNormalX * -2;
+      pose.offsetX = player.physics.wallNormalX * -1.5;
       break;
     }
 
     case 'ledge_hang': {
-      const sway = Math.sin(worldTick * 0.14);
-      pose.rotationRad = player.physics.facing * (0.06 + sway * 0.025);
-      pose.offsetY = 3 + sway * 1.2;
+      const sway = Math.sin(worldTick * 0.12);
+      pose.offsetY = 1.5 + sway * 0.8;
       break;
     }
 
     case 'dodge': {
-      pose.alpha = Math.min(pose.alpha, 0.62);
-      pose.scaleX = 1.1;
-      pose.scaleY = 0.9;
-      pose.rotationRad = player.physics.facing * 0.14;
+      pose.alpha = Math.min(pose.alpha, 0.72);
       pose.afterimageCount = 2;
       break;
     }
 
     case 'air_dodge': {
-      pose.alpha = Math.min(pose.alpha, 0.58);
-      pose.scaleX = 1.12;
-      pose.scaleY = 0.88;
-      pose.rotationRad = player.physics.facing * 0.22;
+      pose.alpha = Math.min(pose.alpha, 0.68);
       pose.afterimageCount = 3;
       break;
     }
 
     case 'landing_lag': {
-      pose.scaleX = 1.16;
-      pose.scaleY = 0.84;
-      pose.offsetY = 2;
+      pose.scaleX = 1.04;
+      pose.scaleY = 0.96;
+      pose.offsetY = 1;
       break;
     }
 
     case 'special_windup': {
-      const pulse = Math.sin(worldTick * 0.7) * 0.03;
-      pose.scaleX = 0.92 - pulse;
-      pose.scaleY = 1.08 + pulse;
-      pose.offsetX = -player.physics.facing * 4;
       pose.telegraphGlow = true;
+      break;
+    }
+
+    case 'special_active': {
+      const activeSpecial = player.combat.activeSpecial;
+      pose.offsetX = (activeSpecial ? activeSpecial.facing : player.physics.facing) * 4;
+      pose.smearArc = true;
+      pose.afterimageCount = 2;
       break;
     }
 
@@ -172,26 +149,16 @@ export function computeProceduralPose(
       if (active) {
         const def = player.profile.attacks[active.attackId];
         if (active.tickInMove < def.startupTicks) {
-          pose.scaleX = 0.92;
-          pose.scaleY = 1.06;
-          pose.offsetX = -active.facing * 4;
+          pose.offsetX = -active.facing * 2;
         } else if (active.tickInMove < def.startupTicks + def.activeTicks) {
-          pose.scaleX = 1.12;
-          pose.scaleY = 0.92;
-          pose.offsetX = active.facing * 7;
-          pose.rotationRad = active.facing * 0.08;
+          pose.offsetX = active.facing * 4;
           pose.smearArc = true;
           if (player.characterId === 'samurai') {
             pose.afterimageCount = 2;
           }
-        } else {
-          pose.scaleX = 1.03;
-          pose.scaleY = 0.97;
         }
       } else if (player.combat.activeSpecial) {
-        pose.scaleX = 1.12;
-        pose.scaleY = 0.92;
-        pose.offsetX = player.combat.activeSpecial.facing * 6;
+        pose.offsetX = player.combat.activeSpecial.facing * 4;
         pose.smearArc = true;
         pose.afterimageCount = 2;
       }
@@ -199,16 +166,12 @@ export function computeProceduralPose(
     }
 
     case 'hitstun': {
-      pose.rotationRad = -player.physics.facing * 0.16;
-      pose.scaleX = 1.08;
-      pose.scaleY = 0.92;
+      pose.offsetX = -player.physics.facing * 2;
       break;
     }
 
     case 'tumble': {
-      pose.rotationRad = (player.stateTicks * 0.42) * -player.physics.facing;
-      pose.scaleX = 1.1;
-      pose.scaleY = 0.9;
+      pose.rotationRad = Math.sin(player.stateTicks * 0.25) * 0.14 * -player.physics.facing;
       pose.afterimageCount = 2;
       break;
     }

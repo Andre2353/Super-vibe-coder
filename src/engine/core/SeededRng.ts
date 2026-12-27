@@ -113,6 +113,8 @@ export interface HashableFighterState {
     readonly passiveStacks?: number;
     readonly passiveTimerTicks?: number;
     readonly passiveCooldownTicks?: number;
+    readonly passiveAnchorX?: number;
+    readonly passiveAnchorY?: number;
   };
 }
 
@@ -174,6 +176,8 @@ export function computeWorldStateHash(world: HashableWorldState): number {
     h = fnv1aMixInt32(h, p.combat.passiveStacks ?? 0);
     h = fnv1aMixInt32(h, p.combat.passiveTimerTicks ?? 0);
     h = fnv1aMixInt32(h, p.combat.passiveCooldownTicks ?? 0);
+    h = fnv1aMixInt32(h, Math.round((p.combat.passiveAnchorX ?? 0) * 10));
+    h = fnv1aMixInt32(h, Math.round((p.combat.passiveAnchorY ?? 0) * 10));
   }
 
   for (const proj of world.projectiles) {

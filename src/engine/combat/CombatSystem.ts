@@ -29,6 +29,7 @@ import {
 } from './HitboxSystem';
 import { evaluatePlayerHurtbox } from './HurtboxSystem';
 import {
+  applyPassiveReactiveHit,
   computePassiveIncomingModifiers,
   computePassiveOutgoingModifiers,
   onPassiveDodgeStarted,
@@ -441,20 +442,25 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
       x: rawLaunchVector.x * incoming.horizontalKbMultiplier,
       y: rawLaunchVector.y,
     };
-    const hitstunTicks = incoming.ignoreHitstun
+    const rawHitstunTicks = incoming.ignoreHitstun
       ? 0
       : Math.max(1, Math.round(calculateHitstunTicks(launchSpeed) * incoming.hitstunMultiplier));
+    const reactive = incoming.ignoreHitstun
+      ? { launchVector, hitstunTicks: 0 }
+      : applyPassiveReactiveHit(target, launchVector, rawHitstunTicks);
+    const finalLaunchVector = reactive.launchVector;
+    const hitstunTicks = reactive.hitstunTicks;
 
     if (!incoming.ignoreHitstun) {
-      target.physics.velocity.x = launchVector.x;
-      target.physics.velocity.y = launchVector.y;
+      target.physics.velocity.x = finalLaunchVector.x;
+      target.physics.velocity.y = finalLaunchVector.y;
       target.physics.grounded = false;
       target.physics.groundedPlatformId = null;
       target.physics.grabbedLedgeId = null;
       target.physics.wallSliding = false;
       target.physics.fastFalling = false;
 
-      target.combat.lastLaunchVector = launchVector;
+      target.combat.lastLaunchVector = finalLaunchVector;
       target.combat.hitstunTicks = hitstunTicks;
       target.combat.totalHitstunTicks = hitstunTicks;
       target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
@@ -466,7 +472,7 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     target.combat.landingLagTicks = 0;
     target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
 
-    onPassiveHitConfirmed(attacker);
+    onPassiveHitConfirmed(attacker, world);
 
     const isHeavyFinisher =
       hitbox.attack.id === 'ground_heavy' || hitbox.attack.id === 'air_heavy';

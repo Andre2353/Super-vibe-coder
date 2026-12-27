@@ -179,6 +179,8 @@ function respawnPlayer(world: World, player: PlayerRuntime, indexInTeam: number)
   player.combat.passiveStacks = 0;
   player.combat.passiveTimerTicks = 0;
   player.combat.passiveCooldownTicks = 0;
+  player.combat.passiveAnchorX = respawnPoint.x;
+  player.combat.passiveAnchorY = respawnPoint.y;
 
   player.buffer.jumpTicks = 0;
   player.buffer.attackTicks = 0;
@@ -214,7 +216,7 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
     if (player.combat.stocks <= 0 || player.eliminated) {
       player.eliminated = true;
       player.currentAction = 'ko';
-      player.animationState = 'HURT';
+      player.animationState = 'ko';
       continue;
     }
 
@@ -233,31 +235,25 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
         launchSpeed >= SPECIAL_COOLDOWN_CONFIG.TUMBLE_LAUNCH_SPEED_THRESHOLD
           ? 'tumble'
           : 'hitstun';
-      player.animationState = 'HURT';
     } else if (
       player.combat.activeSpecial !== null &&
       player.combat.activeSpecial.tickInMove < player.profile.special.startupTicks
     ) {
       player.currentAction = 'special_windup';
-      player.animationState = 'ATTACK';
-    } else if (player.combat.activeAttack !== null || player.combat.activeSpecial !== null) {
+    } else if (player.combat.activeSpecial !== null) {
+      player.currentAction = 'special_active';
+    } else if (player.combat.activeAttack !== null) {
       player.currentAction = 'attack';
-      player.animationState = 'ATTACK';
     } else if (player.physics.grabbedLedgeId !== null) {
       player.currentAction = 'ledge_hang';
-      player.animationState = 'JUMP';
     } else if (player.physics.wallSliding) {
       player.currentAction = 'wall_slide';
-      player.animationState = 'JUMP';
     } else if (player.combat.dodgeTicksRemaining > 0) {
       player.currentAction = player.physics.grounded ? 'dodge' : 'air_dodge';
-      player.animationState = player.physics.grounded ? 'RUN' : 'JUMP';
     } else if (player.combat.landingLagTicks > 0) {
       player.currentAction = 'landing_lag';
-      player.animationState = 'IDLE';
     } else if (player.combat.respawnPlatformTicks > 0 && player.physics.grounded) {
       player.currentAction = 'respawn';
-      player.animationState = 'IDLE';
     } else if (!player.physics.grounded) {
       player.currentAction =
         player.physics.velocity.y < 0
@@ -265,23 +261,21 @@ export function syncPlayerActionAndSpriteStates(world: World): void {
           : player.physics.fastFalling
             ? 'fast_fall'
             : 'fall';
-      player.animationState = 'JUMP';
     } else if (player.physics.dashPivotTicks > 0) {
       player.currentAction = 'dash_pivot';
-      player.animationState = 'RUN';
     } else if (
       player.physics.initialDashTicks > 0 &&
       Math.abs(player.physics.velocity.x) > LOCOMOTION_CONFIG.RUN_ANIMATION_MIN_SPEED
     ) {
       player.currentAction = 'dash_start';
-      player.animationState = 'RUN';
     } else if (Math.abs(player.physics.velocity.x) > LOCOMOTION_CONFIG.RUN_ANIMATION_MIN_SPEED) {
       player.currentAction = 'run';
-      player.animationState = 'RUN';
     } else {
       player.currentAction = 'idle';
-      player.animationState = 'IDLE';
     }
+
+    // 1:1 parity between gameplay action state and dedicated 19-frame spritesheet state
+    player.animationState = player.currentAction;
 
     if (player.currentAction !== prevAction) {
       player.stateTicks = 0;

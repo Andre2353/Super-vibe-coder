@@ -196,6 +196,7 @@ export type PlayerAction =
   | 'ledge_hang'
   | 'attack'
   | 'special_windup'
+  | 'special_active'
   | 'dodge'
   | 'air_dodge'
   | 'hitstun'
@@ -270,6 +271,9 @@ export interface CombatState {
   passiveStacks: number;
   passiveTimerTicks: number;
   passiveCooldownTicks: number;
+  /** Deterministic anchor position for reactive passives such as Cronomante's Temporal Echo. */
+  passiveAnchorX: number;
+  passiveAnchorY: number;
 }
 
 export interface BufferedActions {

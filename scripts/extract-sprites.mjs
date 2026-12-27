@@ -4,6 +4,7 @@ import sharp from 'sharp';
 
 const ROOT = process.cwd();
 const SOURCE_IMAGE = path.join(ROOT, 'public', 'assets', 'roster-4x4-ref.jpg');
+const MULTI_POSE_DIR = path.join(ROOT, 'assets-src', 'sheets');
 const SPRITES_OUT_DIR = path.join(ROOT, 'public', 'assets', 'sprites');
 const PORTRAITS_OUT_DIR = path.join(ROOT, 'public', 'assets', 'portraits');
 const ATLAS_OUT_PATH = path.join(ROOT, 'public', 'assets', 'roster-4x4-atlas.png');
@@ -11,7 +12,52 @@ const MANIFEST_OUT_PATH = path.join(ROOT, 'src', 'data', 'sprites-manifest.json'
 
 const GRID_ROWS = 4;
 const GRID_COLS = 4;
-const STATES = ['IDLE', 'RUN', 'JUMP', 'ATTACK', 'HURT'];
+const MP_ROWS = 4;
+const MP_COLS = 6;
+const MP_CELL_INSET = 6;
+
+const MP_STATE_CELL_MAP = {
+  idle: [0, 0],
+  run: [0, 2],
+  dash_start: [0, 4],
+  dash_pivot: [0, 5],
+  jump_up: [1, 0],
+  respawn: [1, 1],
+  fall: [1, 2],
+  fast_fall: [1, 3],
+  wall_slide: [1, 4],
+  ledge_hang: [1, 5],
+  landing_lag: [2, 0],
+  attack: [2, 1],
+  special_windup: [2, 4],
+  special_active: [2, 5],
+  dodge: [3, 0],
+  air_dodge: [3, 1],
+  hitstun: [3, 2],
+  tumble: [3, 3],
+  ko: [3, 5],
+};
+const STATES = [
+  'idle',
+  'run',
+  'dash_start',
+  'dash_pivot',
+  'jump_up',
+  'fall',
+  'fast_fall',
+  'wall_slide',
+  'ledge_hang',
+  'dodge',
+  'air_dodge',
+  'hitstun',
+  'tumble',
+  'landing_lag',
+  'attack',
+  'special_windup',
+  'special_active',
+  'ko',
+  'respawn',
+];
 
 const FRAME_SIZE = 128;
 const PADDING_X = 6;
@@ -29,26 +75,26 @@ const FEET_ANCHOR = {
  * Exact row-major canonical mapping for the official 4x4 reference sheet.
  * Row 1: Samurai | Elfo | Elfo Negro | Assassino
  * Row 2: Monge | Bárbaro | Ogro | Cavalheiro
- * Row 3: Paladino | Necromante | Mago | Arqueiro
+ * Row 3: Paladino | Necromante | Mago | Cronomante
  * Row 4: Ladino | Valquíria | Druida | Golem
  */
 const ROSTER_4X4 = [
-  { id: 'samurai', name: 'Samurai', row: 0, col: 0 },
-  { id: 'elfo', name: 'Elfo', row: 0, col: 1 },
-  { id: 'elfo_negro', name: 'Elfo Negro', row: 0, col: 2 },
-  { id: 'assassino', name: 'Assassino', row: 0, col: 3 },
-  { id: 'monge', name: 'Monge', row: 1, col: 0 },
-  { id: 'barbaro', name: 'Bárbaro', row: 1, col: 1 },
-  { id: 'ogro', name: 'Ogro', row: 1, col: 2 },
-  { id: 'cavalheiro', name: 'Cavalheiro', row: 1, col: 3 },
-  { id: 'paladino', name: 'Paladino', row: 2, col: 0 },
-  { id: 'necromante', name: 'Necromante', row: 2, col: 1 },
-  { id: 'mago', name: 'Mago', row: 2, col: 2 },
-  { id: 'arqueiro', name: 'Arqueiro', row: 2, col: 3 },
-  { id: 'ladino', name: 'Ladino', row: 3, col: 0 },
-  { id: 'valkyrie', name: 'Valkyrie', row: 3, col: 1 },
-  { id: 'druida', name: 'Druida', row: 3, col: 2 },
-  { id: 'golem', name: 'Golem', row: 3, col: 3 },
+  { id: 'samurai', name: 'Samurai', row: 0, col: 0, accent: [0xf4, 0x5d, 0x75] },
+  { id: 'elfo', name: 'Elfo', row: 0, col: 1, accent: [0x44, 0xf2, 0xff] },
+  { id: 'elfo_negro', name: 'Elfo Negro', row: 0, col: 2, accent: [0xa2, 0x7b, 0xff] },
+  { id: 'assassino', name: 'Assassino', row: 0, col: 3, accent: [0xff, 0x4d, 0x6d] },
+  { id: 'monge', name: 'Monge', row: 1, col: 0, accent: [0x44, 0xf2, 0xc8] },
+  { id: 'barbaro', name: 'Bárbaro', row: 1, col: 1, accent: [0xff, 0x8a, 0x3d] },
+  { id: 'ogro', name: 'Ogro', row: 1, col: 2, accent: [0xb4, 0xe8, 0x56] },
+  { id: 'cavalheiro', name: 'Cavalheiro', row: 1, col: 3, accent: [0x7d, 0xb8, 0xff] },
+  { id: 'paladino', name: 'Paladino', row: 2, col: 0, accent: [0xff, 0xe0, 0x66] },
+  { id: 'necromante', name: 'Necromante', row: 2, col: 1, accent: [0x48, 0xf2, 0xb3] },
+  { id: 'mago', name: 'Mago', row: 2, col: 2, accent: [0x7a, 0xa8, 0xff] },
+  { id: 'cronomante', name: 'Cronomante', row: 2, col: 3, accent: [0x38, 0xbd, 0xf8] },
+  { id: 'ladino', name: 'Ladino', row: 3, col: 0, accent: [0xff, 0xb3, 0x47] },
+  { id: 'valkyrie', name: 'Valkyrie', row: 3, col: 1, accent: [0xff, 0xd9, 0x66] },
+  { id: 'druida', name: 'Druida', row: 3, col: 2, accent: [0x67, 0xd6, 0x6e] },
+  { id: 'golem', name: 'Golem', row: 3, col: 3, accent: [0xff, 0x7b, 0x36] },
 ];
 
 function colorDistance(r1, g1, b1, r2, g2, b2) {
@@ -303,46 +349,111 @@ function extractSubBuffer(rgba, srcWidth, left, top, width, height) {
   return buf;
 }
 
+function setPixel(buf, w, h, x, y, r, g, b, a = 255) {
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  if (ix < 0 || ix >= w || iy < 0 || iy >= h) return;
+  const off = (iy * w + ix) * 4;
+  buf[off] = r;
+  buf[off + 1] = g;
+  buf[off + 2] = b;
+  buf[off + 3] = a;
+}
+
+function drawRectPx(buf, w, h, x0, y0, rw, rh, rgb, a = 255) {
+  for (let dy = 0; dy < rh; dy++) {
+    for (let dx = 0; dx < rw; dx++) {
+      setPixel(buf, w, h, x0 + dx, y0 + dy, rgb[0], rgb[1], rgb[2], a);
+    }
+  }
+}
+
+function drawRingPx(buf, w, h, cx, cy, rx, ry, thickness, rgb, a = 220) {
+  for (let y = Math.floor(cy - ry - thickness); y <= Math.ceil(cy + ry + thickness); y++) {
+    for (let x = Math.floor(cx - rx - thickness); x <= Math.ceil(cx + rx + thickness); x++) {
+      const nx = (x - cx) / Math.max(1, rx);
+      const ny = (y - cy) / Math.max(1, ry);
+      const d = Math.sqrt(nx * nx + ny * ny);
+      if (Math.abs(d - 1) <= thickness / Math.max(rx, ry)) {
+        setPixel(buf, w, h, x, y, rgb[0], rgb[1], rgb[2], a);
+      }
+    }
+  }
+}
+
 /**
- * Generates a crisp nearest-neighbor posed 128x128 frame anchored to `feetAnchor`
- * for each of the 5 gameplay keyframe states (IDLE, RUN, JUMP, ATTACK, HURT).
+ * Deterministic temporal palette shift transforming the Row 3 Col 4 silhouette into the
+ * original Cronomante (midnight indigo robe, cyan chronos energy, gold astrolabe trim).
  */
-async function buildPoseFrame(croppedRgba, bboxW, bboxH, stateName) {
+function transformCronomantePalette(rgba) {
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3] < 128) continue;
+    const r = rgba[i];
+    const g = rgba[i + 1];
+    const b = rgba[i + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+    if (luma < 42) {
+      rgba[i] = 0x16;
+      rgba[i + 1] = 0x13;
+      rgba[i + 2] = 0x33;
+    } else if (g >= r && g >= b && max - min > 14) {
+      // Shift greens to temporal indigo / cyan
+      rgba[i] = Math.min(255, Math.round(luma * 0.28 + 18));
+      rgba[i + 1] = Math.min(255, Math.round(luma * 0.52 + 24));
+      rgba[i + 2] = Math.min(255, Math.round(luma * 1.15 + 60));
+    } else if (r > g + 16 && r > b + 20 && luma > 95) {
+      // Shift warm wood/leather highlights toward chronos gold
+      rgba[i] = Math.min(255, Math.round(luma * 1.1 + 45));
+      rgba[i + 1] = Math.min(255, Math.round(luma * 0.92 + 20));
+      rgba[i + 2] = Math.min(255, Math.round(luma * 0.35 + 10));
+    } else if (r > b + 10 && max - min > 18) {
+      // Deep browns -> midnight navy
+      rgba[i] = Math.min(255, Math.round(luma * 0.42 + 12));
+      rgba[i + 1] = Math.min(255, Math.round(luma * 0.46 + 18));
+      rgba[i + 2] = Math.min(255, Math.round(luma * 0.95 + 42));
+    }
+  }
+}
+
+const POSE_SPECS = {
+  idle: { scaleX: 1.0, scaleY: 1.0, headShift: 0, torsoShift: 0, legShift: 0, shiftX: 0, shiftY: 0, shearX: 0, rotDeg: 0, tintMode: 'none' },
+  run: { scaleX: 1.05, scaleY: 0.95, headShift: 5, torsoShift: 2, legShift: -4, shiftX: 2, shiftY: -2, shearX: 0.08, rotDeg: 0, tintMode: 'none' },
+  dash_start: { scaleX: 1.15, scaleY: 0.87, headShift: 9, torsoShift: 5, legShift: -6, shiftX: 6, shiftY: 1, shearX: 0.16, rotDeg: 0, tintMode: 'dash' },
+  dash_pivot: { scaleX: 1.11, scaleY: 0.9, headShift: -7, torsoShift: -3, legShift: 6, shiftX: -5, shiftY: 0, shearX: -0.14, rotDeg: 0, tintMode: 'pivot' },
+  jump_up: { scaleX: 0.91, scaleY: 1.09, headShift: 2, torsoShift: 0, legShift: -3, shiftX: 1, shiftY: -9, shearX: 0.04, rotDeg: 0, tintMode: 'jump' },
+  fall: { scaleX: 0.96, scaleY: 1.04, headShift: -2, torsoShift: 1, legShift: 3, shiftX: -1, shiftY: -4, shearX: -0.05, rotDeg: 0, tintMode: 'none' },
+  fast_fall: { scaleX: 0.85, scaleY: 1.14, headShift: 1, torsoShift: 0, legShift: -2, shiftX: 0, shiftY: 2, shearX: -0.08, rotDeg: 0, tintMode: 'fast_fall' },
+  wall_slide: { scaleX: 0.92, scaleY: 1.05, headShift: -4, torsoShift: -1, legShift: 2, shiftX: -7, shiftY: -2, shearX: -0.09, rotDeg: 0, tintMode: 'wall' },
+  ledge_hang: { scaleX: 0.93, scaleY: 1.04, headShift: 3, torsoShift: 1, legShift: -4, shiftX: 4, shiftY: -10, shearX: 0.06, rotDeg: 0, tintMode: 'ledge' },
+  dodge: { scaleX: 1.12, scaleY: 0.86, headShift: 8, torsoShift: 4, legShift: -5, shiftX: 5, shiftY: 3, shearX: 0.14, rotDeg: 0, tintMode: 'dodge' },
+  air_dodge: { scaleX: 1.14, scaleY: 0.88, headShift: 6, torsoShift: 2, legShift: -6, shiftX: 4, shiftY: -6, shearX: 0.18, rotDeg: 22, tintMode: 'air_dodge' },
+  hitstun: { scaleX: 1.06, scaleY: 0.92, headShift: -8, torsoShift: -4, legShift: 3, shiftX: -6, shiftY: 0, shearX: -0.17, rotDeg: 0, tintMode: 'hitstun' },
+  tumble: { scaleX: 1.02, scaleY: 0.94, headShift: 0, torsoShift: 0, legShift: 0, shiftX: 0, shiftY: -6, shearX: 0, rotDeg: 145, tintMode: 'tumble' },
+  landing_lag: { scaleX: 1.18, scaleY: 0.8, headShift: 3, torsoShift: 1, legShift: -2, shiftX: 0, shiftY: 3, shearX: 0.06, rotDeg: 0, tintMode: 'land' },
+  attack: { scaleX: 1.1, scaleY: 0.94, headShift: 6, torsoShift: 4, legShift: -5, shiftX: 7, shiftY: 0, shearX: 0.13, rotDeg: 0, tintMode: 'attack' },
+  special_windup: { scaleX: 0.91, scaleY: 1.09, headShift: -5, torsoShift: -2, legShift: 3, shiftX: -4, shiftY: -2, shearX: -0.09, rotDeg: 0, tintMode: 'windup' },
+  special_active: { scaleX: 1.14, scaleY: 0.93, headShift: 7, torsoShift: 5, legShift: -4, shiftX: 8, shiftY: -1, shearX: 0.15, rotDeg: 0, tintMode: 'special_active' },
+  ko: { scaleX: 1.12, scaleY: 0.72, headShift: 0, torsoShift: 0, legShift: 0, shiftX: -2, shiftY: 6, shearX: 0, rotDeg: -92, tintMode: 'ko' },
+  respawn: { scaleX: 0.97, scaleY: 1.04, headShift: 0, torsoShift: 0, legShift: 0, shiftX: 0, shiftY: -11, shearX: 0, rotDeg: 0, tintMode: 'respawn' },
+};
+
+/**
+ * Generates a crisp nearest-neighbor articulated 128x128 reaction frame anchored to `feetAnchor`
+ * for all 19 dedicated gameplay/reaction states with per-band limb separation and state markers.
+ */
+async function buildPoseFrame(croppedRgba, bboxW, bboxH, stateName, accentRgb, fighterId) {
+  const spec = POSE_SPECS[stateName] ?? POSE_SPECS.idle;
   const maxW = FRAME_SIZE - PADDING_X * 2;
   const maxH = FRAME_SIZE - PADDING_TOP - PADDING_BOTTOM;
   const baseScale = Math.min(maxW / bboxW, maxH / bboxH);
 
-  let scaleX = 1;
-  let scaleY = 1;
-  let shiftX = 0;
-  let shiftY = 0;
-  let shearX = 0;
-
-  if (stateName === 'RUN') {
-    scaleX = 1.03;
-    scaleY = 0.96;
-    shearX = 0.08;
-    shiftX = 2;
-  } else if (stateName === 'JUMP') {
-    scaleX = 0.93;
-    scaleY = 1.05;
-    shiftY = -6;
-  } else if (stateName === 'ATTACK') {
-    scaleX = 1.07;
-    scaleY = 0.95;
-    shearX = 0.12;
-    shiftX = 4;
-  } else if (stateName === 'HURT') {
-    scaleX = 1.04;
-    scaleY = 0.94;
-    shearX = -0.14;
-    shiftX = -4;
-  }
-
-  const targetH = Math.max(1, Math.min(maxH, Math.round(bboxH * baseScale * scaleY)));
-  const shearSpan = Math.abs(Math.round(targetH * shearX));
-  const safeMaxW = Math.max(1, maxW - shearSpan);
-  const targetW = Math.max(1, Math.min(safeMaxW, Math.round(bboxW * baseScale * scaleX)));
+  const targetH = Math.max(1, Math.min(maxH, Math.round(bboxH * baseScale * spec.scaleY)));
+  const shearSpan = Math.abs(Math.round(targetH * spec.shearX)) + 10;
+  const safeMaxW = Math.max(1, maxW - Math.min(28, shearSpan));
+  const targetW = Math.max(1, Math.min(safeMaxW, Math.round(bboxW * baseScale * spec.scaleX)));
 
   const resized = await sharp(croppedRgba, {
     raw: { width: bboxW, height: bboxH, channels: 4 },
@@ -355,33 +466,134 @@ async function buildPoseFrame(croppedRgba, bboxW, bboxH, stateName) {
     .toBuffer();
 
   const frame = Buffer.alloc(FRAME_SIZE * FRAME_SIZE * 4, 0);
+
+  // Add subtle golden astrolabe ring behind Cronomante for unmistakable silhouette
+  if (fighterId === 'cronomante') {
+    drawRingPx(frame, FRAME_SIZE, FRAME_SIZE, 64, 52, 26, 26, 2, [0xfa, 0xcc, 0x15], 210);
+    drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 63, 24, 2, 6, [0x38, 0xbd, 0xf8], 220);
+    drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 63, 74, 2, 6, [0x38, 0xbd, 0xf8], 220);
+  }
+
   const footLineY = FRAME_SIZE - PADDING_BOTTOM;
+  const cxFrame = FRAME_SIZE / 2;
   const baseOffsetX = Math.max(
-    PADDING_X + (shearX < 0 ? shearSpan : 0),
-    Math.min(
-      FRAME_SIZE - PADDING_X - targetW - (shearX > 0 ? shearSpan : 0),
-      Math.floor((FRAME_SIZE - targetW) / 2) + shiftX
-    )
+    PADDING_X,
+    Math.min(FRAME_SIZE - PADDING_X - targetW, Math.floor((FRAME_SIZE - targetW) / 2) + spec.shiftX)
   );
-  const baseOffsetY = footLineY - targetH + shiftY;
+  const baseOffsetY = Math.max(PADDING_TOP, Math.min(FRAME_SIZE - PADDING_BOTTOM - targetH, footLineY - targetH + spec.shiftY));
+
+  const rotRad = (spec.rotDeg * Math.PI) / 180;
+  const cosR = Math.cos(rotRad);
+  const sinR = Math.sin(rotRad);
+  const pivotX = baseOffsetX + targetW / 2;
+  const pivotY = baseOffsetY + targetH * 0.55;
 
   for (let y = 0; y < targetH; y++) {
-    const heightRatioFromFeet = (targetH - 1 - y) / Math.max(1, targetH - 1);
-    const rowShear = Math.round(heightRatioFromFeet * targetH * shearX);
-    const dstY = baseOffsetY + y;
-    if (dstY < 0 || dstY >= FRAME_SIZE) continue;
+    const v = y / Math.max(1, targetH - 1);
+    const bandShift = v < 0.34 ? spec.headShift : v < 0.68 ? spec.torsoShift : spec.legShift;
+    const heightRatioFromFeet = 1 - v;
+    const rowShear = Math.round(heightRatioFromFeet * targetH * spec.shearX);
 
     for (let x = 0; x < targetW; x++) {
       const srcOff = (y * targetW + x) * 4;
       if (resized[srcOff + 3] < 128) continue;
-      const dstX = baseOffsetX + x + rowShear;
-      if (dstX < 0 || dstX >= FRAME_SIZE) continue;
-      const dstOff = (dstY * FRAME_SIZE + dstX) * 4;
-      frame[dstOff] = resized[srcOff];
-      frame[dstOff + 1] = resized[srcOff + 1];
-      frame[dstOff + 2] = resized[srcOff + 2];
-      frame[dstOff + 3] = 255;
+
+      let px = baseOffsetX + x + rowShear + bandShift;
+      let py = baseOffsetY + y;
+
+      if (spec.rotDeg !== 0) {
+        const dx = px - pivotX;
+        const dy = py - pivotY;
+        px = Math.round(pivotX + dx * cosR - dy * sinR);
+        py = Math.round(pivotY + dx * sinR + dy * cosR);
+      }
+
+      if (px < 1 || px >= FRAME_SIZE - 1 || py < 1 || py >= FRAME_SIZE - 1) continue;
+
+      let r = resized[srcOff];
+      let g = resized[srcOff + 1];
+      let b = resized[srcOff + 2];
+
+      if (spec.tintMode === 'dodge' || spec.tintMode === 'air_dodge') {
+        r = Math.round(r * 0.6 + accentRgb[0] * 0.4);
+        g = Math.round(g * 0.6 + accentRgb[1] * 0.4);
+        b = Math.round(b * 0.6 + accentRgb[2] * 0.4);
+      } else if (spec.tintMode === 'hitstun') {
+        r = Math.min(255, Math.round(r * 0.72 + 72));
+        g = Math.round(g * 0.72);
+        b = Math.round(b * 0.72);
+      } else if (spec.tintMode === 'ko') {
+        const gray = Math.round(0.3 * r + 0.59 * g + 0.11 * b);
+        r = Math.round(gray * 0.85);
+        g = Math.round(gray * 0.78);
+        b = Math.round(gray * 0.9);
+      } else if (spec.tintMode === 'special_active') {
+        r = Math.min(255, Math.round(r * 0.78 + accentRgb[0] * 0.22));
+        g = Math.min(255, Math.round(g * 0.78 + accentRgb[1] * 0.22));
+        b = Math.min(255, Math.round(b * 0.78 + accentRgb[2] * 0.22));
+      }
+
+      setPixel(frame, FRAME_SIZE, FRAME_SIZE, px, py, r, g, b, 255);
     }
+  }
+
+  // Dedicated crisp pixel-art reaction VFX baked directly into state frames
+  switch (spec.tintMode) {
+    case 'dash':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 10, 46, 20, 3, accentRgb);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 14, 62, 16, 3, [255, 255, 255]);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 12, 78, 18, 3, accentRgb);
+      break;
+    case 'pivot':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 86, 104, 14, 6, [235, 232, 224]);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 94, 96, 10, 6, accentRgb);
+      break;
+    case 'fast_fall':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 30, 12, 3, 28, accentRgb);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 92, 10, 3, 30, [255, 255, 255]);
+      break;
+    case 'wall':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 16, 40, 4, 42, [220, 226, 238]);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 20, 74, 6, 4, accentRgb);
+      break;
+    case 'ledge':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 74, 22, 18, 4, [255, 240, 170]);
+      break;
+    case 'dodge':
+      drawRingPx(frame, FRAME_SIZE, FRAME_SIZE, cxFrame + 2, 74, 34, 26, 2, accentRgb);
+      break;
+    case 'air_dodge':
+      drawRingPx(frame, FRAME_SIZE, FRAME_SIZE, cxFrame, 64, 38, 34, 2, accentRgb);
+      break;
+    case 'hitstun':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 82, 36, 16, 4, [255, 240, 120]);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 88, 30, 4, 16, [255, 110, 90]);
+      break;
+    case 'tumble':
+      drawRingPx(frame, FRAME_SIZE, FRAME_SIZE, cxFrame, 62, 40, 40, 2, [255, 220, 140]);
+      break;
+    case 'land':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 18, 112, 22, 6, [228, 222, 210]);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 88, 112, 22, 6, [228, 222, 210]);
+      break;
+    case 'attack':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 86, 42, 24, 6, accentRgb);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 96, 48, 16, 22, [255, 255, 255]);
+      break;
+    case 'windup':
+      drawRingPx(frame, FRAME_SIZE, FRAME_SIZE, 44, 54, 14, 14, 3, accentRgb);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 40, 50, 8, 8, [255, 255, 255]);
+      break;
+    case 'special_active':
+      drawRingPx(frame, FRAME_SIZE, FRAME_SIZE, 84, 56, 24, 24, 3, accentRgb);
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 80, 48, 28, 8, [255, 255, 255]);
+      break;
+    case 'respawn':
+      drawRectPx(frame, FRAME_SIZE, FRAME_SIZE, 36, 114, 56, 6, [255, 232, 130]);
+      drawRingPx(frame, FRAME_SIZE, FRAME_SIZE, cxFrame, 110, 26, 6, 2, accentRgb);
+      break;
+    default:
+      break;
   }
 
   applyCrispOutline(frame, FRAME_SIZE, FRAME_SIZE);
@@ -426,9 +638,161 @@ async function generatePortrait(croppedRgba, bboxW, bboxH, outPath) {
     .toFile(outPath);
 }
 
+async function findMultiPoseSheetPath(fighterId) {
+  for (const ext of ['.jpg', '.png', '.webp']) {
+    const candidate = path.join(MULTI_POSE_DIR, `${fighterId}-6x4-ref${ext}`);
+    try {
+      await fs.access(candidate);
+      return candidate;
+    } catch {
+      // try next extension
+    }
+  }
+  return null;
+}
+
+/**
+ * Fits an already-posed real pixel-art crop directly into a crisp 128x128 frame
+ * anchored to `FEET_ANCHOR` with zero synthetic distortion or idle reuse.
+ */
+async function fitRealPoseToFrame(croppedRgba, bboxW, bboxH, stateName) {
+  const maxW = FRAME_SIZE - PADDING_X * 2;
+  const maxH = FRAME_SIZE - PADDING_TOP - PADDING_BOTTOM;
+  const scale = Math.min(maxW / bboxW, maxH / bboxH);
+  const targetW = Math.max(1, Math.min(maxW, Math.round(bboxW * scale)));
+  const targetH = Math.max(1, Math.min(maxH, Math.round(bboxH * scale)));
+
+  const resized = await sharp(croppedRgba, {
+    raw: { width: bboxW, height: bboxH, channels: 4 },
+  })
+    .resize(targetW, targetH, {
+      kernel: sharp.kernel.nearest,
+      fit: 'fill',
+    })
+    .raw()
+    .toBuffer();
+
+  const frame = Buffer.alloc(FRAME_SIZE * FRAME_SIZE * 4, 0);
+  const footLineY = FRAME_SIZE - PADDING_BOTTOM;
+  const offX = Math.floor((FRAME_SIZE - targetW) / 2);
+  // Keep airborne/KO poses vertically centered so jumps & blasts read naturally;
+  // ground states sit flush on the feetAnchor baseline.
+  const isAirborne =
+    stateName === 'jump_up' ||
+    stateName === 'fall' ||
+    stateName === 'fast_fall' ||
+    stateName === 'air_dodge' ||
+    stateName === 'tumble' ||
+    stateName === 'ledge_hang' ||
+    stateName === 'respawn';
+  const offY = isAirborne
+    ? Math.max(PADDING_TOP, Math.floor((FRAME_SIZE - targetH) / 2))
+    : Math.max(PADDING_TOP, footLineY - targetH);
+
+  for (let y = 0; y < targetH; y++) {
+    for (let x = 0; x < targetW; x++) {
+      const srcOff = (y * targetW + x) * 4;
+      if (resized[srcOff + 3] < 128) continue;
+      const dstOff = ((offY + y) * FRAME_SIZE + (offX + x)) * 4;
+      frame[dstOff] = resized[srcOff];
+      frame[dstOff + 1] = resized[srcOff + 1];
+      frame[dstOff + 2] = resized[srcOff + 2];
+      frame[dstOff + 3] = 255;
+    }
+  }
+
+  applyCrispOutline(frame, FRAME_SIZE, FRAME_SIZE);
+  return frame;
+}
+
+async function extractFromMultiPoseSheet(sheetPath, fighter) {
+  const { data: mpRgba, info: mpInfo } = await sharp(sheetPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const mpW = mpInfo.width;
+  const mpH = mpInfo.height;
+  const rBounds = Array.from({ length: MP_ROWS + 1 }, (_, i) => Math.round((i * mpH) / MP_ROWS));
+  const cBounds = Array.from({ length: MP_COLS + 1 }, (_, i) => Math.round((i * mpW) / MP_COLS));
+
+  const sliceCell = (row, col) => {
+    const x0 = cBounds[col] + MP_CELL_INSET;
+    const x1 = cBounds[col + 1] - MP_CELL_INSET;
+    const y0 = rBounds[row] + MP_CELL_INSET;
+    const y1 = rBounds[row + 1] - MP_CELL_INSET;
+    const cw = x1 - x0;
+    const ch = y1 - y0;
+    const raw = extractSubBuffer(mpRgba, mpW, x0, y0, cw, ch);
+    const cleaned = removeSlateBackground(raw, cw, ch);
+    const bbox = findOpaqueBoundingBox(cleaned, cw, ch);
+    if (!bbox) return null;
+    return {
+      cropped: extractSubBuffer(cleaned, cw, bbox.left, bbox.top, bbox.width, bbox.height),
+      bbox,
+    };
+  };
+
+  const idleCell = sliceCell(0, 0);
+  if (!idleCell) {
+    throw new Error(`Empty idle cell in 6x4 sheet: ${sheetPath}`);
+  }
+
+  const sheetWidth = FRAME_SIZE * STATES.length;
+  const sheetHeight = FRAME_SIZE;
+  const sheetBuffer = Buffer.alloc(sheetWidth * sheetHeight * 4, 0);
+  const stateEntries = {};
+  let idleFrame = null;
+
+  for (let stateIdx = 0; stateIdx < STATES.length; stateIdx++) {
+    const stateName = STATES[stateIdx];
+    const [row, col] = MP_STATE_CELL_MAP[stateName] ?? [0, 0];
+    let cell = sliceCell(row, col);
+    if (!cell) {
+      console.warn(`  [WARN] ${fighter.id} empty cell r${row}c${col} for ${stateName}, using idle crop`);
+      cell = idleCell;
+    }
+
+    const frame = await fitRealPoseToFrame(
+      cell.cropped,
+      cell.bbox.width,
+      cell.bbox.height,
+      stateName
+    );
+    if (stateName === 'idle') idleFrame = frame;
+
+    const dstXBase = stateIdx * FRAME_SIZE;
+    for (let fy = 0; fy < FRAME_SIZE; fy++) {
+      const srcStart = fy * FRAME_SIZE * 4;
+      const dstStart = (fy * sheetWidth + dstXBase) * 4;
+      frame.copy(sheetBuffer, dstStart, srcStart, srcStart + FRAME_SIZE * 4);
+    }
+
+    stateEntries[stateName] = {
+      index: stateIdx,
+      x: dstXBase,
+      y: 0,
+      width: FRAME_SIZE,
+      height: FRAME_SIZE,
+      sourceBBox: cell.bbox,
+    };
+  }
+
+  return {
+    sheetBuffer,
+    sheetWidth,
+    sheetHeight,
+    stateEntries,
+    idleFrame,
+    portraitSource: idleCell,
+    multiPoseSheet: true,
+  };
+}
+
 async function main() {
-  console.log('=== Super Vibe Coder — 4x4 Sprite Atlas Pipeline (v2.0.0) ===');
-  console.log(`Source: ${SOURCE_IMAGE}`);
+  console.log('=== Super Vibe Coder — Hybrid 6x4 Multi-Pose / 4x4 Sprite Atlas Pipeline (v3.1.0) ===');
+  console.log(`Fallback 4x4 Source: ${SOURCE_IMAGE}`);
+  console.log(`Multi-Pose 6x4 Dir:  ${MULTI_POSE_DIR}`);
 
   const { data: rgba, info } = await sharp(SOURCE_IMAGE)
     .ensureAlpha()
@@ -454,66 +818,102 @@ async function main() {
   const atlasBuffer = Buffer.alloc(atlasW * atlasH * 4, 0);
   const fightersManifest = [];
 
+  let realSheetCount = 0;
+  let fallbackCount = 0;
+
   for (const fighter of ROSTER_4X4) {
-    const x0 = colBounds[fighter.col] + CELL_INSET;
-    const x1 = colBounds[fighter.col + 1] - CELL_INSET;
-    const y0 = rowBounds[fighter.row] + CELL_INSET;
-    const y1 = rowBounds[fighter.row + 1] - CELL_INSET;
-    const cellW = x1 - x0;
-    const cellH = y1 - y0;
-
-    const rawCell = extractSubBuffer(rgba, width, x0, y0, cellW, cellH);
-    const cleaned = removeSlateBackground(rawCell, cellW, cellH);
-    const bbox = findOpaqueBoundingBox(cleaned, cellW, cellH);
-    if (!bbox) {
-      throw new Error(`Empty sprite after slate removal: ${fighter.id} (r${fighter.row} c${fighter.col})`);
-    }
-
-    const cropped = extractSubBuffer(
-      cleaned,
-      cellW,
-      bbox.left,
-      bbox.top,
-      bbox.width,
-      bbox.height
-    );
-
+    const mpPath = await findMultiPoseSheetPath(fighter.id);
     const sheetWidth = FRAME_SIZE * STATES.length;
     const sheetHeight = FRAME_SIZE;
-    const sheetBuffer = Buffer.alloc(sheetWidth * sheetHeight * 4, 0);
-    const stateEntries = {};
+    let sheetBuffer;
+    let stateEntries;
+    let idleFrame;
+    let portraitSource;
+    let multiPoseSheet;
 
-    for (let stateIdx = 0; stateIdx < STATES.length; stateIdx++) {
-      const stateName = STATES[stateIdx];
-      const frame = await buildPoseFrame(cropped, bbox.width, bbox.height, stateName);
+    if (mpPath) {
+      const result = await extractFromMultiPoseSheet(mpPath, fighter);
+      sheetBuffer = result.sheetBuffer;
+      stateEntries = result.stateEntries;
+      idleFrame = result.idleFrame;
+      portraitSource = result.portraitSource;
+      multiPoseSheet = true;
+      realSheetCount += 1;
+    } else {
+      const x0 = colBounds[fighter.col] + CELL_INSET;
+      const x1 = colBounds[fighter.col + 1] - CELL_INSET;
+      const y0 = rowBounds[fighter.row] + CELL_INSET;
+      const y1 = rowBounds[fighter.row + 1] - CELL_INSET;
+      const cellW = x1 - x0;
+      const cellH = y1 - y0;
 
-      // Copy into horizontal 5-state spritesheet
-      const dstXBase = stateIdx * FRAME_SIZE;
-      for (let fy = 0; fy < FRAME_SIZE; fy++) {
-        const srcStart = fy * FRAME_SIZE * 4;
-        const dstStart = (fy * sheetWidth + dstXBase) * 4;
-        frame.copy(sheetBuffer, dstStart, srcStart, srcStart + FRAME_SIZE * 4);
+      const rawCell = extractSubBuffer(rgba, width, x0, y0, cellW, cellH);
+      const cleaned = removeSlateBackground(rawCell, cellW, cellH);
+      const bbox = findOpaqueBoundingBox(cleaned, cellW, cellH);
+      if (!bbox) {
+        throw new Error(`Empty sprite after slate removal: ${fighter.id} (r${fighter.row} c${fighter.col})`);
       }
 
-      // Pack IDLE frame into the 512x512 4x4 reference atlas
-      if (stateName === 'IDLE') {
-        const atlasXBase = fighter.col * FRAME_SIZE;
-        const atlasYBase = fighter.row * FRAME_SIZE;
+      const cropped = extractSubBuffer(
+        cleaned,
+        cellW,
+        bbox.left,
+        bbox.top,
+        bbox.width,
+        bbox.height
+      );
+
+      if (fighter.id === 'cronomante') {
+        transformCronomantePalette(cropped);
+      }
+
+      sheetBuffer = Buffer.alloc(sheetWidth * sheetHeight * 4, 0);
+      stateEntries = {};
+      idleFrame = null;
+
+      for (let stateIdx = 0; stateIdx < STATES.length; stateIdx++) {
+        const stateName = STATES[stateIdx];
+        const frame = await buildPoseFrame(
+          cropped,
+          bbox.width,
+          bbox.height,
+          stateName,
+          fighter.accent,
+          fighter.id
+        );
+        if (stateName === 'idle') idleFrame = frame;
+
+        const dstXBase = stateIdx * FRAME_SIZE;
         for (let fy = 0; fy < FRAME_SIZE; fy++) {
           const srcStart = fy * FRAME_SIZE * 4;
-          const dstStart = ((atlasYBase + fy) * atlasW + atlasXBase) * 4;
-          frame.copy(atlasBuffer, dstStart, srcStart, srcStart + FRAME_SIZE * 4);
+          const dstStart = (fy * sheetWidth + dstXBase) * 4;
+          frame.copy(sheetBuffer, dstStart, srcStart, srcStart + FRAME_SIZE * 4);
         }
+
+        stateEntries[stateName] = {
+          index: stateIdx,
+          x: dstXBase,
+          y: 0,
+          width: FRAME_SIZE,
+          height: FRAME_SIZE,
+          sourceBBox: bbox,
+        };
       }
 
-      stateEntries[stateName] = {
-        index: stateIdx,
-        x: dstXBase,
-        y: 0,
-        width: FRAME_SIZE,
-        height: FRAME_SIZE,
-        sourceBBox: bbox,
-      };
+      portraitSource = { cropped, bbox };
+      multiPoseSheet = false;
+      fallbackCount += 1;
+    }
+
+    // Pack idle frame into the 512x512 4x4 reference atlas
+    if (idleFrame) {
+      const atlasXBase = fighter.col * FRAME_SIZE;
+      const atlasYBase = fighter.row * FRAME_SIZE;
+      for (let fy = 0; fy < FRAME_SIZE; fy++) {
+        const srcStart = fy * FRAME_SIZE * 4;
+        const dstStart = ((atlasYBase + fy) * atlasW + atlasXBase) * 4;
+        idleFrame.copy(atlasBuffer, dstStart, srcStart, srcStart + FRAME_SIZE * 4);
+      }
     }
 
     const spritePath = path.join(SPRITES_OUT_DIR, `${fighter.id}.png`);
@@ -524,7 +924,12 @@ async function main() {
       .toFile(spritePath);
 
     const portraitPath = path.join(PORTRAITS_OUT_DIR, `${fighter.id}.png`);
-    await generatePortrait(cropped, bbox.width, bbox.height, portraitPath);
+    await generatePortrait(
+      portraitSource.cropped,
+      portraitSource.bbox.width,
+      portraitSource.bbox.height,
+      portraitPath
+    );
 
     fightersManifest.push({
       id: fighter.id,
@@ -537,12 +942,14 @@ async function main() {
       frameWidth: FRAME_SIZE,
       frameHeight: FRAME_SIZE,
       stateCount: STATES.length,
+      multiPoseSheet,
+      uniquePoseCount: STATES.length,
       anchor: FEET_ANCHOR,
       states: stateEntries,
     });
 
     console.log(
-      `  [OK] r${fighter.row + 1}c${fighter.col + 1} ${fighter.id.padEnd(11)} bbox=${bbox.width}x${bbox.height} -> 640x128 sheet + 96x96 portrait`
+      `  [${multiPoseSheet ? '6x4' : '4x4'}] r${fighter.row + 1}c${fighter.col + 1} ${fighter.id.padEnd(11)} -> ${sheetWidth}x${sheetHeight} sheet + 96x96 portrait`
     );
   }
 
@@ -553,7 +960,7 @@ async function main() {
     .toFile(ATLAS_OUT_PATH);
 
   const manifest = {
-    version: '2.0.0',
+    version: '3.1.0',
     source: '/assets/roster-4x4-ref.jpg',
     atlas: '/assets/roster-4x4-atlas.png',
     sourceDimensions: { width, height },
@@ -570,8 +977,10 @@ async function main() {
 
   await fs.writeFile(MANIFEST_OUT_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   console.log(`\nAtlas written: ${ATLAS_OUT_PATH} (${atlasW}x${atlasH})`);
-  console.log(`Manifest written: ${MANIFEST_OUT_PATH}`);
-  console.log(`Completed: ${fightersManifest.length} fighters, ${fightersManifest.length * STATES.length} poses.`);
+  console.log(`Manifest written: ${MANIFEST_OUT_PATH} (v3.1.0)`);
+  console.log(
+    `Completed: ${fightersManifest.length} fighters (${realSheetCount} real 6x4 multi-pose, ${fallbackCount} articulated fallback), ${fightersManifest.length * STATES.length} poses.`
+  );
 }
 
 main().catch((err) => {

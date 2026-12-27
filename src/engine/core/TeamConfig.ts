@@ -61,7 +61,7 @@ export function buildPresetFighterConfigs(
   return [
     { slotId: 0, characterId: p1Id, team: 'blue', controlType: 'human', humanSlot: 1 },
     { slotId: 1, characterId: 'mago', team: 'blue', controlType: 'cpu', cpuDifficulty: cpuLevel },
-    { slotId: 2, characterId: 'arqueiro', team: 'blue', controlType: 'cpu', cpuDifficulty: cpuLevel },
+    { slotId: 2, characterId: 'cronomante', team: 'blue', controlType: 'cpu', cpuDifficulty: cpuLevel },
     {
       slotId: 3,
       characterId: p2Id,

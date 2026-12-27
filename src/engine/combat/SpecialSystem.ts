@@ -21,6 +21,7 @@ import type {
 import { applyPercentageDamage } from './DamageSystem';
 import { evaluatePlayerHurtbox } from './HurtboxSystem';
 import {
+  applyPassiveReactiveHit,
   computePassiveIncomingModifiers,
   computePassiveOutgoingModifiers,
   onPassiveHitConfirmed,
@@ -345,20 +346,23 @@ export function resolveMeleeSpecialHits(world: World): void {
         x: rawLaunchVector.x * incoming.horizontalKbMultiplier,
         y: rawLaunchVector.y,
       };
-      const hitstunTicks = Math.max(
+      const rawHitstunTicks = Math.max(
         1,
         Math.round(calculateHitstunTicks(launchSpeed) * incoming.hitstunMultiplier)
       );
+      const reactive = applyPassiveReactiveHit(target, launchVector, rawHitstunTicks);
+      const finalLaunchVector = reactive.launchVector;
+      const hitstunTicks = reactive.hitstunTicks;
 
-      target.physics.velocity.x = launchVector.x;
-      target.physics.velocity.y = launchVector.y;
+      target.physics.velocity.x = finalLaunchVector.x;
+      target.physics.velocity.y = finalLaunchVector.y;
       target.physics.grounded = false;
       target.physics.groundedPlatformId = null;
       target.physics.grabbedLedgeId = null;
       target.physics.wallSliding = false;
       target.physics.fastFalling = false;
 
-      target.combat.lastLaunchVector = launchVector;
+      target.combat.lastLaunchVector = finalLaunchVector;
       target.combat.hitstunTicks = hitstunTicks;
       target.combat.totalHitstunTicks = hitstunTicks;
       target.combat.diWindowTicks = Math.min(DI_WINDOW_TICKS, hitstunTicks);
@@ -369,7 +373,7 @@ export function resolveMeleeSpecialHits(world: World): void {
       target.combat.landingLagTicks = 0;
       target.combat.hurtFlashTicks = RESPAWN_CONFIG.HURT_FLASH_TICKS;
 
-      onPassiveHitConfirmed(attacker);
+      onPassiveHitConfirmed(attacker, world);
 
       const appliedHitstop = applyCompetitiveHitstop(
         world,

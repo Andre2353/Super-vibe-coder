@@ -97,7 +97,7 @@ describe('Stage 1 — 4 Maps, Ranged Projectiles, 16-Fighter Roster & CPU AI', (
     const fireWithTilt = (holdUp: boolean, holdDown: boolean) => {
       const world = new World({
         arenaId: 'ponte_do_abismo',
-        p1CharacterId: 'arqueiro',
+        p1CharacterId: 'ladino',
         p2CharacterId: 'ogro',
       });
       const trigger: PlayerInputFrame = {
@@ -206,7 +206,7 @@ describe('Stage 1 — 4 Maps, Ranged Projectiles, 16-Fighter Roster & CPU AI', (
         seed: 0x1234abcd,
         arenaId: 'santuario_das_ruinas',
         p1CharacterId: 'elfo',
-        p2CharacterId: 'arqueiro',
+        p2CharacterId: 'cronomante',
       });
       const cpu = new CpuController();
 

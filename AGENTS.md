@@ -10,17 +10,20 @@ Permanent engineering rules for this repository (**Competitive Pixel-Art Atlas &
 - **Zero Magic Numbers:** All physics, collision, ledge, locomotion, frame data, knockback, and arena constants must reside in typed configuration modules (`src/engine/config/`, `src/data/`).
 - **Module Size & Clean Code:** Target cohesive modules up to ~300 lines. Never mask type errors with `any` or unsafe casts.
 
-## 2. Official Visual Pipeline — 4x4 Pixel-Art Reference SSOT
-- **Source of Truth:** `public/assets/roster-4x4-ref.jpg` (4x4 grid, 16 canonical fighters) processed offline via `scripts/extract-sprites.mjs` (`sharp`) into:
+## 2. Official Visual Pipeline — Multi-Pose 6x4 Pixel-Art Sheets & 4x4 Reference SSOT
+- **Source of Truth:**
+  - Offline real multi-pose 6×4 pixel-art source sheets: `assets-src/sheets/<id>-6x4-ref.jpg` (outside `public/`, never shipped to Vercel).
+  - Canonical 4×4 fallback roster reference: `public/assets/roster-4x4-ref.jpg`.
+  - Processed offline via `scripts/extract-sprites.mjs` (`sharp`) into:
   - Standardized **`128x128`** frames with crisp dark `#120e1a` outlines and cel-shading.
-  - Per-fighter horizontal spritesheets: `public/assets/sprites/<id>.png` (`640x128`: `IDLE`, `RUN`, `JUMP`, `ATTACK`, `HURT`).
+  - Per-fighter horizontal spritesheets: `public/assets/sprites/<id>.png` (`2432x128`: 19 dedicated reaction frames matching `PlayerAction` 1:1).
   - Portraits: `public/assets/portraits/<id>.png` (`96x96`).
   - Packed reference atlas: `public/assets/roster-4x4-atlas.png` (`512x512`).
-  - Manifest v2.0.0: `src/data/sprites-manifest.json`.
+  - Manifest v3.1.0: `src/data/sprites-manifest.json` (`multiPoseSheet` + `uniquePoseCount`).
 - **Canonical 4x4 Row-Major Roster Order:**
   - **Row 1:** `samurai` | `elfo` | `elfo_negro` | `assassino`
   - **Row 2:** `monge` | `barbaro` | `ogro` | `cavalheiro`
-  - **Row 3:** `paladino` | `necromante` | `mago` | `arqueiro`
+  - **Row 3:** `paladino` | `necromante` | `mago` | `cronomante`
   - **Row 4:** `ladino` | `valkyrie` | `druida` | `golem`
 - **Alignment SSOT (`src/data/fighters/visualModels.ts`):** Every fighter explicitly declares `gridCell`, `frameSize` (`128`), `feetAnchor` (`{ x: 0.5, y: 0.9688 }`), `weaponPivot`, `hurtboxRatio`, `hitboxSockets`, and 4-tone `palette` to guarantee zero visual/collision drift.
 - **Rendering Performance:** Keep `PixelArtAtlas.ts` caching tilesets/Bayer patterns once at boot, `SpriteRenderer.ts` decoding sprites asynchronously once per fighter, and `CanvasRenderer.ts` clamping display `devicePixelRatio` to `MAX_RENDER_DPR = 2`.

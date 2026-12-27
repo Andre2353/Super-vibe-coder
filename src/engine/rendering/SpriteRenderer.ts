@@ -54,7 +54,7 @@ export class SpriteRenderer {
     inHitstop: boolean,
     isDuplicateCharacter = false
   ): void {
-    if (player.currentAction === 'ko' || player.eliminated) {
+    if (player.eliminated) {
       return;
     }
 
@@ -79,7 +79,7 @@ export class SpriteRenderer {
       return;
     }
 
-    const stateFrame = entry.states[player.animationState] ?? entry.states.IDLE;
+    const stateFrame = entry.states[player.animationState] ?? entry.states.idle;
     const visualModel = getFighterVisualModel(player.characterId);
     const feetAnchor = visualModel?.feetAnchor ?? entry.anchor;
     const weaponPivot = visualModel?.weaponPivot ?? { x: 0.65, y: 0.5 };

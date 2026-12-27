@@ -114,6 +114,8 @@ export function createPlayerRuntime(
       passiveStacks: 0,
       passiveTimerTicks: 0,
       passiveCooldownTicks: 0,
+      passiveAnchorX: spawnPosition.x,
+      passiveAnchorY: spawnPosition.y,
     },
     buffer: {
       jumpTicks: 0,
@@ -124,7 +126,7 @@ export function createPlayerRuntime(
       lastDownTapTick: -100,
     },
     currentAction: 'idle',
-    animationState: 'IDLE',
+    animationState: 'idle',
     stateTicks: 0,
   };
 }

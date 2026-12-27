@@ -155,7 +155,7 @@ export const FIGHTER_VISUAL_MODELS: readonly FighterVisualModelSpec[] = [
     },
     palette: { outline: '#120e1a', primary: '#394657', midtone: '#6b7e94', highlight: '#c9d7e6', accent: '#6ce8ff' },
   },
-  // Row 3: Paladino | Necromante | Mago | Arqueiro
+  // Row 3: Paladino | Necromante | Mago | Cronomante
   {
     id: 'paladino',
     gridCell: { row: 2, col: 0 },
@@ -202,11 +202,11 @@ export const FIGHTER_VISUAL_MODELS: readonly FighterVisualModelSpec[] = [
     palette: { outline: '#120e1a', primary: '#264473', midtone: '#4674b8', highlight: '#dbe6f5', accent: '#7aa8ff' },
   },
   {
-    id: 'arqueiro',
+    id: 'cronomante',
     gridCell: { row: 2, col: 3 },
     frameSize: STANDARD_FRAME_SIZE,
     feetAnchor: STANDARD_FEET_ANCHOR,
-    weaponPivot: { x: 0.7, y: 0.46 },
+    weaponPivot: { x: 0.66, y: 0.44 },
     hurtboxRatio: { widthRatio: 44 / STANDARD_FRAME_SIZE, heightRatio: 74 / STANDARD_FRAME_SIZE },
     hitboxSockets: {
       ground_light: { x: 45, y: -42 },
@@ -214,7 +214,7 @@ export const FIGHTER_VISUAL_MODELS: readonly FighterVisualModelSpec[] = [
       air_light: { x: 43, y: -40 },
       air_heavy: { x: 49.6, y: -38 },
     },
-    palette: { outline: '#120e1a', primary: '#3d4d2c', midtone: '#687d44', highlight: '#d4b48c', accent: '#9be870' },
+    palette: { outline: '#120e1a', primary: '#1e1b4b', midtone: '#38bdf8', highlight: '#e0f2fe', accent: '#facc15' },
   },
   // Row 4: Ladino | Valquíria | Druida | Golem
   {

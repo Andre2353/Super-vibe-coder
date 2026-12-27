@@ -1,4 +1,23 @@
-export type SpriteStateName = 'IDLE' | 'RUN' | 'JUMP' | 'ATTACK' | 'HURT';
+export type SpriteStateName =
+  | 'idle'
+  | 'run'
+  | 'dash_start'
+  | 'dash_pivot'
+  | 'jump_up'
+  | 'fall'
+  | 'fast_fall'
+  | 'wall_slide'
+  | 'ledge_hang'
+  | 'dodge'
+  | 'air_dodge'
+  | 'hitstun'
+  | 'tumble'
+  | 'landing_lag'
+  | 'attack'
+  | 'special_windup'
+  | 'special_active'
+  | 'ko'
+  | 'respawn';
 
 export interface SourceBoundingBox {
   left: number;
@@ -32,6 +51,8 @@ export interface FighterSpriteEntry {
   frameWidth: number;
   frameHeight: number;
   stateCount: number;
+  multiPoseSheet?: boolean;
+  uniquePoseCount?: number;
   anchor: {
     x: number;
     y: number;

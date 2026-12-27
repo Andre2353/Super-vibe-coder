@@ -31,20 +31,43 @@ const EXPECTED_4X4_ORDER = [
   'paladino',
   'necromante',
   'mago',
-  'arqueiro',
+  'cronomante',
   'ladino',
   'valkyrie',
   'druida',
   'golem',
 ] as const;
 
+const EXPECTED_19_STATES = [
+  'idle',
+  'run',
+  'dash_start',
+  'dash_pivot',
+  'jump_up',
+  'fall',
+  'fast_fall',
+  'wall_slide',
+  'ledge_hang',
+  'dodge',
+  'air_dodge',
+  'hitstun',
+  'tumble',
+  'landing_lag',
+  'attack',
+  'special_windup',
+  'special_active',
+  'ko',
+  'respawn',
+] as const;
+
 describe('Phase 3 — 4x4 Reference Atlas, 128x128 Visual Model Alignment & Roster Replacement', () => {
-  it('matches the exact 4x4 canonical grid order across roster, manifest v2.0.0, and visual models', () => {
-    expect(manifest.version).toBe('2.0.0');
+  it('matches the exact 4x4 canonical grid order across roster, manifest v3.1.0, and visual models', () => {
+    expect(manifest.version).toBe('3.1.0');
     expect(manifest.source).toBe('/assets/roster-4x4-ref.jpg');
     expect(manifest.atlas).toBe('/assets/roster-4x4-atlas.png');
     expect(manifest.frameWidth).toBe(STANDARD_FRAME_SIZE);
     expect(manifest.frameHeight).toBe(STANDARD_FRAME_SIZE);
+    expect(manifest.states).toEqual([...EXPECTED_19_STATES]);
 
     expect(ROSTER_LIST.map((f) => f.characterId)).toEqual([...EXPECTED_4X4_ORDER]);
     expect(manifest.fighters.map((f) => f.id)).toEqual([...EXPECTED_4X4_ORDER]);
@@ -53,8 +76,10 @@ describe('Phase 3 — 4x4 Reference Atlas, 128x128 Visual Model Alignment & Rost
     // Legacy replaced fighters are cleanly gone from canonical roster
     expect(ROSTER_LIST.some((f) => f.characterId === 'demonio')).toBe(false);
     expect(ROSTER_LIST.some((f) => f.characterId === 'bruxo')).toBe(false);
+    expect(ROSTER_LIST.some((f) => f.characterId === 'arqueiro')).toBe(false);
     expect(getFighterProfile('ladino').special.id).toBe('ladino_crossbow_bolt');
     expect(getFighterProfile('golem').special.id).toBe('golem_magma_slam');
+    expect(getFighterProfile('cronomante').special.id).toBe('cronomante_time_rift');
   });
 
   it('standardizes feetAnchor, weaponPivot, hurtboxRatio, and hitbox sockets with zero drift', () => {
@@ -69,8 +94,16 @@ describe('Phase 3 — 4x4 Reference Atlas, 128x128 Visual Model Alignment & Rost
       expect(entry.gridCell).toEqual({ row: expectedRow, col: expectedCol });
       expect(entry.frameWidth).toBe(STANDARD_FRAME_SIZE);
       expect(entry.frameHeight).toBe(STANDARD_FRAME_SIZE);
-      expect(entry.sheetWidth).toBe(STANDARD_FRAME_SIZE * 5);
+      expect(entry.stateCount).toBe(19);
+      expect(entry.uniquePoseCount).toBe(19);
+      expect(entry.sheetWidth).toBe(STANDARD_FRAME_SIZE * 19);
       expect(entry.sheetHeight).toBe(STANDARD_FRAME_SIZE);
+      for (const stateName of EXPECTED_19_STATES) {
+        expect(entry.states[stateName]).toBeDefined();
+      }
+      if (model.id !== 'mago' && model.id !== 'druida') {
+        expect(entry.multiPoseSheet, `${model.id} should use real 6x4 multi-pose sheet`).toBe(true);
+      }
 
       expect(model.feetAnchor).toEqual(STANDARD_FEET_ANCHOR);
       expect(entry.anchor).toEqual(STANDARD_FEET_ANCHOR);

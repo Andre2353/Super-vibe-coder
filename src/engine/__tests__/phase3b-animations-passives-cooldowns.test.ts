@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getFighterProfile, ROSTER_LIST } from '../../data/roster';
 import {
+  applyPassiveReactiveHit,
   getEffectiveAirSpeed,
   getEffectiveGroundSpeed,
   onPassiveAerialLanded,
@@ -18,8 +19,8 @@ import { computeProceduralPose } from '../effects/AnimationController';
 import { createEmptyInputFrame } from '../input/InputManager';
 import { applyWorldSnapshot, captureWorldSnapshot } from '../net/SnapshotSerializer';
 
-describe('Phase 3.5 — 18 Animation States, 16 Unique Passives, Samurai Speed Supremacy & Anti-Spam Specials', () => {
-  it('transitions deterministically across all animation/reaction states with expressive VFX flags and localized hitstop shake', () => {
+describe('Phase 3.5 — 19 Animation States, 16 Creative Passives, Cronomante, Samurai Speed Supremacy & Anti-Spam Specials', () => {
+  it('transitions deterministically 1:1 across all 19 PlayerAction & SpriteStateName reaction frames', () => {
     const world = new World({
       arenaId: 'bastilha_flutuante',
       p1CharacterId: 'samurai',
@@ -102,7 +103,7 @@ describe('Phase 3.5 — 18 Animation States, 16 Unique Passives, Samurai Speed S
     syncPlayerActionAndSpriteStates(world);
     expect(p1.currentAction).toBe('respawn');
 
-    // 9. special_windup telegraph
+    // 9. special_windup telegraph & special_active burst (1:1 spriteState parity)
     p1.combat.respawnPlatformTicks = 0;
     p1.combat.activeSpecial = {
       instanceId: 99,
@@ -113,18 +114,35 @@ describe('Phase 3.5 — 18 Animation States, 16 Unique Passives, Samurai Speed S
     };
     syncPlayerActionAndSpriteStates(world);
     expect(p1.currentAction).toBe('special_windup');
+    expect(p1.animationState).toBe('special_windup');
     expect(computeProceduralPose(p1, 10, false).telegraphGlow).toBe(true);
 
-    // 10. hitstun vs tumble
+    p1.combat.activeSpecial.tickInMove = p1.profile.special.startupTicks + 1;
+    syncPlayerActionAndSpriteStates(world);
+    expect(p1.currentAction).toBe('special_active');
+    expect(p1.animationState).toBe('special_active');
+    expect(computeProceduralPose(p1, 10, false).smearArc).toBe(true);
+
+    // 10. hitstun vs tumble vs ko
     p1.combat.activeSpecial = null;
     p1.combat.hitstunTicks = 12;
     p1.combat.lastLaunchVector = { x: 250, y: -150 };
     syncPlayerActionAndSpriteStates(world);
     expect(p1.currentAction).toBe('hitstun');
+    expect(p1.animationState).toBe('hitstun');
 
     p1.combat.lastLaunchVector = { x: 760, y: -320 };
     syncPlayerActionAndSpriteStates(world);
     expect(p1.currentAction).toBe('tumble');
+    expect(p1.animationState).toBe('tumble');
+
+    const savedStocks = p1.combat.stocks;
+    p1.combat.stocks = 0;
+    syncPlayerActionAndSpriteStates(world);
+    expect(p1.currentAction).toBe('ko');
+    expect(p1.animationState).toBe('ko');
+    p1.combat.stocks = savedStocks;
+    p1.eliminated = false;
 
     // 11. Local-only hitstop shake: frozen P1 vibrates, uninvolved P2 does NOT
     p1.combat.hitstopTicks = 4;
@@ -184,23 +202,45 @@ describe('Phase 3.5 — 18 Animation States, 16 Unique Passives, Samurai Speed S
     onPassiveHitConfirmed(assassino);
     expect(assassino.combat.passiveStacks).toBe(3);
 
-    // Monge Fluxo de Chi refunds 12 ticks on aerial landing
+    // Monge Redireção de Chi refunds 14 ticks on aerial landing
     const mongeWorld = new World({ arenaId: 'ponte_do_abismo', p1CharacterId: 'monge' });
     const monge = mongeWorld.players[0];
     monge.combat.specialCooldownTicks = 120;
+    monge.combat.landingLagTicks = 4;
     onPassiveAerialLanded(monge);
-    expect(monge.combat.specialCooldownTicks).toBe(108);
+    expect(monge.combat.specialCooldownTicks).toBe(106);
+    expect(monge.combat.landingLagTicks).toBe(3);
 
-    // Paladino Graça Divina heals -3% every 240 ticks
+    // Cronomante Eco Temporal pulls 35% of heavy hit horizontal launch toward anchor & trims 25% hitstun
+    const cronoWorld = new World({ arenaId: 'ponte_do_abismo', p1CharacterId: 'cronomante' });
+    const crono = cronoWorld.players[0];
+    crono.physics.position = { x: 700, y: 600 };
+    crono.combat.passiveAnchorX = 500;
+    crono.combat.passiveAnchorY = 600;
+    crono.combat.passiveCooldownTicks = 0;
+    const echoed = applyPassiveReactiveHit(crono, { x: 600, y: -200 }, 24);
+    expect(echoed.hitstunTicks).toBe(18);
+    expect(echoed.launchVector.x).toBeLessThan(600);
+    expect(crono.combat.passiveCooldownTicks).toBe(180);
+
+    // Ladino Emboscada de Abertura refunds 8 ticks of dodge cooldown on hit
+    const ladinoWorld = new World({ arenaId: 'ponte_do_abismo', p1CharacterId: 'ladino' });
+    const ladino = ladinoWorld.players[0];
+    ladino.combat.dodgeCooldownTicks = 30;
+    onPassiveHitConfirmed(ladino, ladinoWorld);
+    expect(ladino.combat.dodgeCooldownTicks).toBe(22);
+
+    // Paladino Égide Radiante heals -3% and raises 1 barrier stack every 240 ticks
     const palWorld = new World({ arenaId: 'ponte_do_abismo', p1CharacterId: 'paladino' });
     const pal = palWorld.players[0];
     pal.combat.damage = 40;
     pal.combat.passiveCooldownTicks = 0;
     stepWorldTick(palWorld, [createEmptyInputFrame(), createEmptyInputFrame()]);
     expect(pal.combat.damage).toBe(37);
+    expect(pal.combat.passiveStacks).toBe(1);
     expect(pal.combat.passiveCooldownTicks).toBe(240);
 
-    // Golem Couraça de Basalto ignores hitstun on light hits <= 6 dmg below 60% damage
+    // Golem Sobrecarga Sísmica ignores hitstun on light hits <= 6 dmg below 60% damage and stores stack
     const golemWorld = new World({
       arenaId: 'ponte_do_abismo',
       p1CharacterId: 'elfo_negro',
@@ -223,6 +263,7 @@ describe('Phase 3.5 — 18 Animation States, 16 Unique Passives, Samurai Speed S
     }
     expect(golem.combat.damage).toBeGreaterThan(10);
     expect(golem.combat.hitstunTicks).toBe(0);
+    expect(golem.combat.passiveStacks).toBeGreaterThanOrEqual(1);
   });
 
   it('enforces real anti-spam special cooldowns, telegraph windup, PeerJS snapshot sync, and 3v3 determinism', () => {
