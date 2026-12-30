@@ -1,4 +1,8 @@
-import { HITSTOP_CONFIG, RESPAWN_CONFIG } from '../config/CombatConfig';
+import {
+  HITSTOP_CONFIG,
+  KO_ATTRIBUTION_WINDOW_TICKS,
+  RESPAWN_CONFIG,
+} from '../config/CombatConfig';
 import { canTeamDamageTeam } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import {
@@ -343,6 +347,8 @@ export function stepProjectiles(world: World, fixedDt: number): void {
       const newDamage = applyPercentageDamage(target.combat.damage, effectiveDamage);
       target.combat.damage = newDamage;
       target.lastHitById = proj.ownerId;
+      target.lastHitByTicksRemaining = KO_ATTRIBUTION_WINDOW_TICKS;
+      target.lastHazardCause = null;
       if (owner) {
         owner.stats.damageDealt += effectiveDamage;
       }

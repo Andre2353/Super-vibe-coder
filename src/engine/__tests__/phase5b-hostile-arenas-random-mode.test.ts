@@ -211,6 +211,7 @@ describe('Phase 5B — Hostile Dynamic Arenas, Random Mode & Full 3v3 Determinis
       velocity: { x: 0, y: 0 },
       facing: 1,
       attackCooldownTicks: 0,
+      parriedTicks: 0,
       lifeTicks: 200,
       active: true,
     });

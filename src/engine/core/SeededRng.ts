@@ -84,6 +84,8 @@ export function fnv1aMixString(hash: number, text: string): number {
 export interface HashableFighterState {
   readonly slotId: number;
   readonly eliminated: boolean;
+  readonly lastHitById?: number | null;
+  readonly lastHitByTicksRemaining?: number;
   readonly physics: {
     readonly position: { readonly x: number; readonly y: number };
     readonly velocity: { readonly x: number; readonly y: number };
@@ -136,8 +138,14 @@ export interface HashableWorldState {
     readonly windVectorX: number;
     readonly windVectorY: number;
     readonly currentDirectionX: -1 | 1;
+    readonly tidePulse?: string;
+    readonly glyphPolaritySign?: -1 | 1;
+    readonly overheatedPlatformIds?: readonly string[];
+    readonly overheatTelegraphPlatformIds?: readonly string[];
+    readonly overheatCycleTicks?: number;
     readonly collapsedPlatformIds: readonly string[];
     readonly solidifiedPlatformIds: readonly string[];
+    readonly minionParryCooldownBySlot?: Readonly<Record<number, number>>;
     readonly powerUp: {
       readonly id: number;
       readonly kind: string;
@@ -147,6 +155,7 @@ export interface HashableWorldState {
     readonly minions: readonly {
       readonly id: number;
       readonly position: { readonly x: number; readonly y: number };
+      readonly parriedTicks?: number;
       readonly lifeTicks: number;
     }[];
   };
@@ -174,6 +183,8 @@ export function computeWorldStateHash(world: HashableWorldState): number {
   for (const p of orderedPlayers) {
     h = fnv1aMixInt32(h, p.slotId);
     h = fnv1aMixInt32(h, p.eliminated ? 1 : 0);
+    h = fnv1aMixInt32(h, p.lastHitById ?? 0);
+    h = fnv1aMixInt32(h, p.lastHitByTicksRemaining ?? 0);
     h = fnv1aMixInt32(h, Math.round(p.physics.position.x * 100));
     h = fnv1aMixInt32(h, Math.round(p.physics.position.y * 100));
     h = fnv1aMixInt32(h, Math.round(p.physics.velocity.x * 100));
@@ -234,11 +245,35 @@ export function computeWorldStateHash(world: HashableWorldState): number {
       h = fnv1aMixInt32(h, Math.round(da.windVectorX * 10));
       h = fnv1aMixInt32(h, Math.round(da.windVectorY * 10));
       h = fnv1aMixInt32(h, da.currentDirectionX);
+      if (da.tidePulse) {
+        h = fnv1aMixString(h, da.tidePulse);
+      }
+      h = fnv1aMixInt32(h, da.glyphPolaritySign ?? 1);
+      h = fnv1aMixInt32(h, da.overheatCycleTicks ?? 0);
       for (const pid of da.collapsedPlatformIds) {
         h = fnv1aMixString(h, pid);
       }
       for (const pid of da.solidifiedPlatformIds) {
         h = fnv1aMixString(h, pid);
+      }
+      if (da.overheatedPlatformIds) {
+        for (const pid of da.overheatedPlatformIds) {
+          h = fnv1aMixString(h, pid);
+        }
+      }
+      if (da.overheatTelegraphPlatformIds) {
+        for (const pid of da.overheatTelegraphPlatformIds) {
+          h = fnv1aMixString(h, pid);
+        }
+      }
+      if (da.minionParryCooldownBySlot) {
+        const slots = Object.keys(da.minionParryCooldownBySlot)
+          .map(Number)
+          .sort((a, b) => a - b);
+        for (const slot of slots) {
+          h = fnv1aMixInt32(h, slot);
+          h = fnv1aMixInt32(h, da.minionParryCooldownBySlot[slot] ?? 0);
+        }
       }
       if (da.powerUp) {
         h = fnv1aMixInt32(h, da.powerUp.id);
@@ -249,6 +284,7 @@ export function computeWorldStateHash(world: HashableWorldState): number {
       for (const m of da.minions) {
         h = fnv1aMixInt32(h, m.id);
         h = fnv1aMixInt32(h, Math.round(m.position.x * 10));
+        h = fnv1aMixInt32(h, m.parriedTicks ?? 0);
         h = fnv1aMixInt32(h, m.lifeTicks);
       }
     }

@@ -11,7 +11,7 @@ import {
 } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import { isOutsideBlastZone } from '../physics/CollisionSystem';
-import type { PlayerRuntime, Vector2 } from '../types';
+import type { ArenaHazardCause, PlayerRuntime, PlayerSlot, Vector2 } from '../types';
 
 export const RESPAWN_INVULNERABILITY_TICKS = RESPAWN_CONFIG.INVULNERABILITY_TICKS;
 export const RESPAWN_PLATFORM_DURATION_TICKS = RESPAWN_CONFIG.PLATFORM_DURATION_TICKS;
@@ -46,13 +46,18 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     const koPos = { x: player.physics.position.x, y: player.physics.position.y };
     const blastDir = computeInwardBlastDirection(koPos, bz);
 
-    if (player.lastHitById !== null) {
+    let killerId: PlayerSlot | null = null;
+    if (player.lastHitById !== null && player.lastHitByTicksRemaining > 0) {
       const killer = world.getPlayerById(player.lastHitById);
       if (killer && killer.team !== player.team) {
         killer.stats.kos += 1;
+        killerId = killer.id;
       }
-      player.lastHitById = null;
     }
+    const cause: ArenaHazardCause = player.lastHazardCause ?? 'blast';
+    player.lastHitById = null;
+    player.lastHitByTicksRemaining = 0;
+    player.lastHazardCause = null;
 
     player.combat.stocks = Math.max(0, player.combat.stocks - 1);
     player.combat.hitstopTicks = 0;
@@ -81,6 +86,8 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
       stocksRemaining: player.combat.stocks,
       position: koPos,
       blastDirection: blastDir,
+      killerId,
+      cause,
     });
 
     if (player.combat.stocks > 0) {

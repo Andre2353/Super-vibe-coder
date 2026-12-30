@@ -1,4 +1,8 @@
-import { INPUT_BUFFER_CONFIG, RESPAWN_CONFIG } from '../config/CombatConfig';
+import {
+  INPUT_BUFFER_CONFIG,
+  KO_ATTRIBUTION_WINDOW_TICKS,
+  RESPAWN_CONFIG,
+} from '../config/CombatConfig';
 import { canTeamDamageTeam, findNearestLivingEnemy } from '../core/TeamConfig';
 import type { World } from '../core/World';
 import { createEmptyInputFrame } from '../input/InputManager';
@@ -329,6 +333,8 @@ export function resolveMeleeSpecialHits(world: World): void {
       const newDamage = applyPercentageDamage(target.combat.damage, effectiveDamage);
       target.combat.damage = newDamage;
       target.lastHitById = attacker.id;
+      target.lastHitByTicksRemaining = KO_ATTRIBUTION_WINDOW_TICKS;
+      target.lastHazardCause = null;
       attacker.stats.damageDealt += effectiveDamage;
 
       const launchSpeed =

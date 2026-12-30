@@ -68,6 +68,8 @@ export function createPlayerRuntime(
     cpuDifficulty: cfg.cpuDifficulty,
     eliminated: false,
     lastHitById: null,
+    lastHitByTicksRemaining: 0,
+    lastHazardCause: null,
     stats: { kos: 0, damageDealt: 0 },
     characterId: profile.characterId,
     displayName: profile.displayName,

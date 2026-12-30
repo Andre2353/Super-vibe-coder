@@ -294,6 +294,8 @@ export interface PlayerRuntime {
   cpuDifficulty?: Exclude<CpuDifficulty, 'off'>;
   eliminated: boolean;
   lastHitById: PlayerSlot | null;
+  lastHitByTicksRemaining: number;
+  lastHazardCause: ArenaHazardCause | null;
   stats: FighterMatchStats;
   characterId: string;
   displayName: string;
@@ -368,6 +370,8 @@ export type ArenaPowerUpId =
   | 'tide_pearl';
 
 export type ArenaHazardPhase = 'idle' | 'telegraph' | 'active' | 'recover';
+export type ArenaHazardCause = 'lava' | 'overheat' | 'pendulum' | 'minion' | 'current' | 'blast';
+export type TidePulseState = 'high' | 'low' | 'calm';
 
 export interface NeutralMinionRuntime {
   id: number;
@@ -377,6 +381,7 @@ export interface NeutralMinionRuntime {
   velocity: Vector2;
   facing: FacingDirection;
   attackCooldownTicks: number;
+  parriedTicks: number;
   lifeTicks: number;
   active: boolean;
 }
@@ -403,6 +408,9 @@ export interface DynamicArenaState {
   activeTierIndex: number;
   collapsedPlatformIds: string[];
   solidifiedPlatformIds: string[];
+  overheatedPlatformIds: string[];
+  overheatTelegraphPlatformIds: string[];
+  overheatCycleTicks: number;
   glyphPolaritySign: -1 | 1;
   lavaLevelY: number;
   dynamicBlastBottomY: number;
@@ -411,12 +419,14 @@ export interface DynamicArenaState {
   windVectorX: number;
   windVectorY: number;
   currentDirectionX: -1 | 1;
+  tidePulse: TidePulseState;
   pendulumAngleRad: number;
   pendulumX: number;
   nextEntityId: number;
   powerUpCooldownTicks: number;
   powerUp: ArenaPowerUpRuntime | null;
   minions: NeutralMinionRuntime[];
+  minionParryCooldownBySlot: Record<number, number>;
   buffsBySlot: Record<number, ActiveArenaBuff | null>;
 }
 
@@ -575,7 +585,16 @@ export type GameplayEvent =
       hitstopTicks: number;
       contactPoint: Vector2;
     }
-  | { type: 'ko'; tick: number; playerId: PlayerSlot; stocksRemaining: number; position: Vector2; blastDirection: Vector2 }
+  | {
+      type: 'ko';
+      tick: number;
+      playerId: PlayerSlot;
+      stocksRemaining: number;
+      position: Vector2;
+      blastDirection: Vector2;
+      killerId?: PlayerSlot | null;
+      cause?: ArenaHazardCause;
+    }
   | { type: 'respawn'; tick: number; playerId: PlayerSlot; position: Vector2 }
   | { type: 'hazard_warning'; tick: number; arenaId: ArenaId }
   | {

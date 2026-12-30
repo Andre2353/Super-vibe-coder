@@ -8,6 +8,7 @@ import type {
   DynamicArenaHudSummary,
   DynamicArenaState,
   PlatformDefinition,
+  PlayerInputFrame,
   PlayerRuntime,
   Vector2,
 } from '../types';
@@ -54,7 +55,32 @@ export const DYNAMIC_ARENA_CONFIG = {
   PENDULUM_PUSH_VX: 780,
   PENDULUM_PUSH_VY: -440,
   PENDULUM_HITSTUN_TICKS: 22,
+  OVERHEAT_COOL_TICKS: 120,
+  OVERHEAT_TELEGRAPH_TICKS: 75,
+  OVERHEAT_ACTIVE_TICKS: 90,
+  OVERHEAT_DAMAGE: 4,
+  OVERHEAT_POP_VY: -260,
+  OVERHEAT_HITSTUN_TICKS: 8,
+  COUNTERWEIGHT_WEIGHT_TORQUE_SCALE: 0.65,
+  COUNTERWEIGHT_STIFFNESS: 2.8,
+  COUNTERWEIGHT_DAMPING: 2.4,
+  COUNTERWEIGHT_MAX_ANGULAR_VEL: 1.8,
+  MINION_PARRY_RANGE: 62,
+  MINION_PARRY_STUN_TICKS: 18,
+  MINION_PARRY_COOLDOWN_TICKS: 90,
+  MINION_PARRY_PUSH_VX: 240,
+  TIDE_HIGH_TICKS: 90,
+  TIDE_LOW_TICKS: 150,
+  TIDE_LOW_SCALE: 0.55,
+  SOLIDIFIED_MIN_HEIGHT: 28,
+  HAZARD_SDI_SHIFT: 8,
 } as const;
+
+const FORJA_OVERHEAT_PLATFORMS = [
+  'forja_left_low',
+  'forja_right_low',
+  'forja_center_high',
+] as const;
 
 export const ARENA_POWERUP_META: Readonly<
   Record<ArenaId, { kind: ArenaPowerUpId; name: string; color: string; hazardName: string }>
@@ -110,6 +136,9 @@ export function createInitialDynamicArenaState(
     activeTierIndex: 0,
     collapsedPlatformIds: [],
     solidifiedPlatformIds: [],
+    overheatedPlatformIds: [],
+    overheatTelegraphPlatformIds: [],
+    overheatCycleTicks: 0,
     glyphPolaritySign: 1,
     lavaLevelY: DYNAMIC_ARENA_CONFIG.LAVA_LOW_Y,
     dynamicBlastBottomY: arena?.blastZones.bottom ?? 1180,
@@ -118,12 +147,14 @@ export function createInitialDynamicArenaState(
     windVectorX: 0,
     windVectorY: 0,
     currentDirectionX: 1,
+    tidePulse: 'calm',
     pendulumAngleRad: 0,
     pendulumX: DYNAMIC_ARENA_CONFIG.PENDULUM_BASE_X,
     nextEntityId: 1,
     powerUpCooldownTicks: DYNAMIC_ARENA_CONFIG.POWERUP_SPAWN_COOLDOWN_TICKS,
     powerUp: null,
     minions: [],
+    minionParryCooldownBySlot: {},
     buffsBySlot: {},
   };
 }
@@ -149,7 +180,12 @@ export function getActiveArenaPlatforms(world: World): readonly PlatformDefiniti
   for (const plat of world.arena.platforms) {
     if (collapsed?.has(plat.id)) continue;
     if (solidified?.has(plat.id)) {
-      result.push({ ...plat, kind: 'solid', wallJumpable: true });
+      result.push({
+        ...plat,
+        kind: 'solid',
+        height: Math.max(plat.height, DYNAMIC_ARENA_CONFIG.SOLIDIFIED_MIN_HEIGHT),
+        wallJumpable: true,
+      });
     } else {
       result.push(plat);
     }
@@ -189,7 +225,11 @@ export function onArenaKoOccurred(world: World): void {
  * Uses `world.rng` exclusively and iterates fighters in canonical `slotId` order.
  * Immediately no-ops when `world.dynamicArena.enabled === false`.
  */
-export function stepDynamicArenaSystem(world: World, fixedDt: number): void {
+export function stepDynamicArenaSystem(
+  world: World,
+  fixedDt: number,
+  inputs: readonly PlayerInputFrame[] = []
+): void {
   const da = world.dynamicArena;
   if (!da.enabled || world.phase !== 'fighting') {
     return;
@@ -198,14 +238,28 @@ export function stepDynamicArenaSystem(world: World, fixedDt: number): void {
   da.phaseTicks += 1;
   da.ticksSinceLastKo += 1;
 
-  // 1. Decay active arena power-up buffs in slotId order
+  // 1. Decay active arena power-up buffs & minion parry anti-farm cooldowns in slotId order
   const orderedPlayers = [...world.players].sort((a, b) => a.slotId - b.slotId);
   for (const p of orderedPlayers) {
     const buff = da.buffsBySlot[p.slotId];
-    if (!buff) continue;
-    buff.ticksRemaining -= 1;
-    if (buff.ticksRemaining <= 0) {
-      da.buffsBySlot[p.slotId] = null;
+    if (buff) {
+      buff.ticksRemaining -= 1;
+      if (buff.ticksRemaining <= 0) {
+        da.buffsBySlot[p.slotId] = null;
+      }
+    }
+    const parryCd = da.minionParryCooldownBySlot[p.slotId] ?? 0;
+    if (parryCd > 0) {
+      da.minionParryCooldownBySlot[p.slotId] = parryCd - 1;
+    }
+  }
+
+  // Build input lookup by slotId for deterministic hazard SDI
+  const inputBySlot = new Map<number, PlayerInputFrame>();
+  for (let i = 0; i < world.players.length; i += 1) {
+    const inp = inputs[i];
+    if (inp) {
+      inputBySlot.set(world.players[i]!.slotId, inp);
     }
   }
 
@@ -216,16 +270,16 @@ export function stepDynamicArenaSystem(world: World, fixedDt: number): void {
       stepBastilhaCollapseAndCounterweight(world, orderedPlayers, fixedDt);
       break;
     case 'ponte_do_abismo':
-      stepAbyssMinions(world, orderedPlayers, fixedDt);
+      stepAbyssMinions(world, orderedPlayers, fixedDt, inputBySlot);
       break;
     case 'santuario_das_ruinas':
       stepSanctuaryPolarity(world, orderedPlayers);
       break;
     case 'forja_vulcanica':
-      stepForgeEscalatingLava(world, orderedPlayers);
+      stepForgeEscalatingLava(world, orderedPlayers, inputBySlot);
       break;
     case 'catedral_do_eclipse':
-      stepEclipsePendulum(world, orderedPlayers);
+      stepEclipsePendulum(world, orderedPlayers, inputBySlot);
       break;
     case 'relicario_das_mares':
       stepReliquaryOpposingCurrent(world, orderedPlayers, fixedDt);
@@ -237,6 +291,32 @@ export function stepDynamicArenaSystem(world: World, fixedDt: number): void {
 
   // 3. Exclusive arena power-up spawn / pickup loop
   stepArenaPowerUp(world, orderedPlayers);
+}
+
+/**
+ * Applies a compact deterministic Smash DI micro-shift when struck by a dynamic hazard,
+ * clamped strictly inside the arena's blast zone envelope.
+ */
+function applyHazardSdi(
+  world: World,
+  player: PlayerRuntime,
+  input: PlayerInputFrame | undefined
+): void {
+  if (!input) return;
+  const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  if (dx === 0 && dy === 0) return;
+  const len = Math.hypot(dx, dy);
+  const shift = DYNAMIC_ARENA_CONFIG.HAZARD_SDI_SHIFT;
+  const bz = world.arena.blastZones;
+  player.physics.position.x = Math.max(
+    bz.left + 12,
+    Math.min(bz.right - 12, player.physics.position.x + (dx / len) * shift)
+  );
+  player.physics.position.y = Math.max(
+    bz.top + 12,
+    Math.min(bz.bottom - 12, player.physics.position.y + (dy / len) * shift)
+  );
 }
 
 function advanceStandardPhaseCycle(da: DynamicArenaState): void {
@@ -263,13 +343,45 @@ function stepBastilhaCollapseAndCounterweight(
   const da = world.dynamicArena;
   advanceStandardPhaseCycle(da);
 
-  // Real alternating counterweight tilt (no auto-centering mercy)
-  const prevAngle = da.counterweightAngleRad;
-  const targetAngle =
+  // Compute subtle weight-driven torque from fighters grounded on the main deck
+  let weightTorque = 0;
+  for (const p of orderedPlayers) {
+    if (p.eliminated || p.currentAction === 'ko' || !p.physics.grounded) continue;
+    const leverArm = Math.max(-1, Math.min(1, (p.physics.position.x - 800) / 420));
+    weightTorque += leverArm * p.profile.weight;
+  }
+  const baseTargetAngle =
     Math.sin(world.tick * DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_OMEGA) *
-    DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGLE_RAD;
-  da.counterweightAngleRad = da.phase === 'idle' ? targetAngle * 0.35 : targetAngle;
-  da.counterweightAngularVel = (da.counterweightAngleRad - prevAngle) / Math.max(fixedDt, 0.0001);
+    DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGLE_RAD *
+    (da.phase === 'idle' ? 0.35 : 0.72);
+  const torqueTarget = Math.max(
+    -DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGLE_RAD,
+    Math.min(
+      DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGLE_RAD,
+      baseTargetAngle +
+        weightTorque * 0.16 * DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_WEIGHT_TORQUE_SCALE
+    )
+  );
+
+  // Damped spring-damper integration clamped strictly within [-0.42, +0.42] rad
+  const angleErr = torqueTarget - da.counterweightAngleRad;
+  const accel =
+    angleErr * DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_STIFFNESS -
+    da.counterweightAngularVel * DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_DAMPING;
+  da.counterweightAngularVel = Math.max(
+    -DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGULAR_VEL,
+    Math.min(
+      DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGULAR_VEL,
+      da.counterweightAngularVel + accel * fixedDt
+    )
+  );
+  da.counterweightAngleRad = Math.max(
+    -DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGLE_RAD,
+    Math.min(
+      DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_MAX_ANGLE_RAD,
+      da.counterweightAngleRad + da.counterweightAngularVel * fixedDt
+    )
+  );
 
   if (da.phase === 'active') {
     if (da.collapsedPlatformIds.length === 0) {
@@ -292,7 +404,8 @@ function stepBastilhaCollapseAndCounterweight(
 function stepAbyssMinions(
   world: World,
   orderedPlayers: readonly PlayerRuntime[],
-  fixedDt: number
+  fixedDt: number,
+  inputBySlot: ReadonlyMap<number, PlayerInputFrame>
 ): void {
   const da = world.dynamicArena;
   const threshold = DYNAMIC_ARENA_CONFIG.ABYSS_MINION_KO_THRESHOLD_TICKS;
@@ -318,6 +431,7 @@ function stepAbyssMinions(
         velocity: { x: 0, y: 0 },
         facing: i === 0 ? 1 : -1,
         attackCooldownTicks: DYNAMIC_ARENA_CONFIG.MINION_TELEGRAPH_TICKS,
+        parriedTicks: 0,
         lifeTicks: DYNAMIC_ARENA_CONFIG.MINION_LIFE_TICKS,
         active: true,
       });
@@ -332,6 +446,48 @@ function stepAbyssMinions(
     if (m.attackCooldownTicks > 0) m.attackCooldownTicks -= 1;
     if (m.lifeTicks <= 0) {
       m.active = false;
+      continue;
+    }
+
+    // Parried/interrupted neutral knight slides harmlessly away before exiting cleanly
+    if (m.parriedTicks > 0) {
+      m.parriedTicks -= 1;
+      m.position.x = Math.max(360, Math.min(1240, m.position.x + m.velocity.x * fixedDt));
+      m.velocity.x *= 0.9;
+      continue;
+    }
+
+    // Check clean fighter parry/interrupt with anti-farm per-slot cooldown
+    let parriedBy: PlayerRuntime | null = null;
+    for (const p of orderedPlayers) {
+      if (p.eliminated || p.currentAction === 'ko') continue;
+      if ((da.minionParryCooldownBySlot[p.slotId] ?? 0) > 0) continue;
+      const activelyParrying =
+        p.combat.activeAttack !== null ||
+        p.combat.activeSpecial !== null ||
+        p.combat.reflectActiveTicks > 0;
+      if (!activelyParrying) continue;
+      const dist = Math.hypot(p.physics.position.x - m.position.x, p.physics.position.y - m.position.y);
+      if (dist <= DYNAMIC_ARENA_CONFIG.MINION_PARRY_RANGE) {
+        parriedBy = p;
+        break;
+      }
+    }
+    if (parriedBy) {
+      const pushDir = m.position.x >= parriedBy.physics.position.x ? 1 : -1;
+      m.parriedTicks = DYNAMIC_ARENA_CONFIG.MINION_PARRY_STUN_TICKS;
+      m.velocity.x = pushDir * DYNAMIC_ARENA_CONFIG.MINION_PARRY_PUSH_VX;
+      m.lifeTicks = Math.min(m.lifeTicks, DYNAMIC_ARENA_CONFIG.MINION_PARRY_STUN_TICKS);
+      da.minionParryCooldownBySlot[parriedBy.slotId] =
+        DYNAMIC_ARENA_CONFIG.MINION_PARRY_COOLDOWN_TICKS;
+      parriedBy.combat.invulnerabilityTicks = Math.max(parriedBy.combat.invulnerabilityTicks, 8);
+      world.emitEvent({
+        type: 'projectile_reflected',
+        tick: world.tick,
+        projectileId: m.id,
+        newOwnerId: parriedBy.id,
+        position: { x: m.position.x, y: m.position.y - 24 },
+      });
       continue;
     }
 
@@ -374,6 +530,8 @@ function stepAbyssMinions(
         nearest.physics.grounded = false;
         nearest.combat.hitstunTicks = Math.max(nearest.combat.hitstunTicks, 12);
         nearest.combat.hurtFlashTicks = 6;
+        nearest.lastHazardCause = 'minion';
+        applyHazardSdi(world, nearest, inputBySlot.get(nearest.slotId));
         m.attackCooldownTicks = DYNAMIC_ARENA_CONFIG.MINION_HIT_COOLDOWN_TICKS;
         // Clean exit shortly after landing an anti-stall strike
         m.lifeTicks = Math.min(m.lifeTicks, DYNAMIC_ARENA_CONFIG.MINION_POST_HIT_EXIT_TICKS);
@@ -423,7 +581,8 @@ function stepSanctuaryPolarity(
 
 function stepForgeEscalatingLava(
   world: World,
-  orderedPlayers: readonly PlayerRuntime[]
+  orderedPlayers: readonly PlayerRuntime[],
+  inputBySlot: ReadonlyMap<number, PlayerInputFrame>
 ): void {
   const da = world.dynamicArena;
   const lowY = DYNAMIC_ARENA_CONFIG.LAVA_LOW_Y;
@@ -453,26 +612,79 @@ function stepForgeEscalatingLava(
     Math.round(da.lavaLevelY + DYNAMIC_ARENA_CONFIG.LAVA_BLAST_OFFSET_Y)
   );
 
-  if (da.phase === 'active') {
-    for (const p of orderedPlayers) {
-      if (p.eliminated || p.currentAction === 'ko' || p.combat.invulnerabilityTicks > 0) continue;
-      // Golem is immune to thermal lava damage/pop (still KO'd normally at blast zones)
-      if (p.characterId === 'golem') continue;
-      if (p.physics.position.y >= da.lavaLevelY && p.physics.position.y < da.dynamicBlastBottomY) {
-        p.combat.damage = applyPercentageDamage(p.combat.damage, DYNAMIC_ARENA_CONFIG.LAVA_DAMAGE);
-        p.physics.velocity.y = DYNAMIC_ARENA_CONFIG.LAVA_POP_VY;
-        p.physics.grounded = false;
-        p.combat.invulnerabilityTicks = 12;
-        p.combat.hurtFlashTicks = 8;
-        p.combat.hitstunTicks = Math.max(p.combat.hitstunTicks, 10);
-      }
+  // Rotating platform overheat telegraph/active cycle (always leaves >= 2 safe platforms)
+  const overheatTotal =
+    DYNAMIC_ARENA_CONFIG.OVERHEAT_COOL_TICKS +
+    DYNAMIC_ARENA_CONFIG.OVERHEAT_TELEGRAPH_TICKS +
+    DYNAMIC_ARENA_CONFIG.OVERHEAT_ACTIVE_TICKS;
+  const prevCycle = da.overheatCycleTicks;
+  da.overheatCycleTicks += 1;
+  const phasePos = da.overheatCycleTicks % overheatTotal;
+  const targetIdx = Math.floor(da.overheatCycleTicks / overheatTotal) % FORJA_OVERHEAT_PLATFORMS.length;
+  const targetPlatId = FORJA_OVERHEAT_PLATFORMS[targetIdx]!;
+  const telegraphStart = DYNAMIC_ARENA_CONFIG.OVERHEAT_COOL_TICKS;
+  const activeStart = telegraphStart + DYNAMIC_ARENA_CONFIG.OVERHEAT_TELEGRAPH_TICKS;
+
+  if (phasePos >= telegraphStart && phasePos < activeStart) {
+    da.overheatTelegraphPlatformIds = [targetPlatId];
+    da.overheatedPlatformIds = [];
+    if ((prevCycle % overheatTotal) < telegraphStart) {
+      world.emitEvent({ type: 'hazard_warning', tick: world.tick, arenaId: world.arena.id });
+    }
+  } else if (phasePos >= activeStart) {
+    da.overheatTelegraphPlatformIds = [];
+    da.overheatedPlatformIds = [targetPlatId];
+  } else {
+    da.overheatTelegraphPlatformIds = [];
+    da.overheatedPlatformIds = [];
+  }
+
+  for (const p of orderedPlayers) {
+    if (p.eliminated || p.currentAction === 'ko' || p.combat.invulnerabilityTicks > 0) continue;
+    // Golem is immune to thermal lava and platform overheat damage (still KO'd normally at blast zones)
+    if (p.characterId === 'golem') continue;
+    if (
+      da.phase === 'active' &&
+      p.physics.position.y >= da.lavaLevelY &&
+      p.physics.position.y < da.dynamicBlastBottomY
+    ) {
+      p.combat.damage = applyPercentageDamage(p.combat.damage, DYNAMIC_ARENA_CONFIG.LAVA_DAMAGE);
+      p.physics.velocity.y = DYNAMIC_ARENA_CONFIG.LAVA_POP_VY;
+      p.physics.grounded = false;
+      p.combat.invulnerabilityTicks = 12;
+      p.combat.hurtFlashTicks = 8;
+      p.combat.hitstunTicks = Math.max(p.combat.hitstunTicks, 10);
+      p.lastHazardCause = 'lava';
+      applyHazardSdi(world, p, inputBySlot.get(p.slotId));
+      continue;
+    }
+    if (
+      p.physics.grounded &&
+      p.physics.groundedPlatformId !== null &&
+      da.overheatedPlatformIds.includes(p.physics.groundedPlatformId)
+    ) {
+      p.combat.damage = applyPercentageDamage(
+        p.combat.damage,
+        DYNAMIC_ARENA_CONFIG.OVERHEAT_DAMAGE
+      );
+      p.physics.velocity.y = DYNAMIC_ARENA_CONFIG.OVERHEAT_POP_VY;
+      p.physics.grounded = false;
+      p.combat.invulnerabilityTicks = 10;
+      p.combat.hurtFlashTicks = 6;
+      p.combat.hitstunTicks = Math.max(
+        p.combat.hitstunTicks,
+        DYNAMIC_ARENA_CONFIG.OVERHEAT_HITSTUN_TICKS
+      );
+      p.lastHazardCause = 'overheat';
+      applyHazardSdi(world, p, inputBySlot.get(p.slotId));
     }
   }
 }
 
 function stepEclipsePendulum(
   world: World,
-  orderedPlayers: readonly PlayerRuntime[]
+  orderedPlayers: readonly PlayerRuntime[],
+  inputBySlot: ReadonlyMap<number, PlayerInputFrame>
 ): void {
   const da = world.dynamicArena;
   advanceStandardPhaseCycle(da);
@@ -505,6 +717,8 @@ function stepEclipsePendulum(
         p.combat.hitstunTicks,
         DYNAMIC_ARENA_CONFIG.PENDULUM_HITSTUN_TICKS
       );
+      p.lastHazardCause = 'pendulum';
+      applyHazardSdi(world, p, inputBySlot.get(p.slotId));
     }
   }
 }
@@ -523,13 +737,29 @@ function stepReliquaryOpposingCurrent(
   }
 
   if (da.phase !== 'active') {
+    da.tidePulse = 'calm';
     da.windVectorX = 0;
     da.windVectorY = 0;
     return;
   }
 
-  da.windVectorX = da.currentDirectionX * DYNAMIC_ARENA_CONFIG.WIND_BASE_X;
-  da.windVectorY = da.currentDirectionX * DYNAMIC_ARENA_CONFIG.WIND_BASE_Y;
+  // Deterministic tidal pulses inside active phase: high -> low -> calm window
+  let pulseScale = 1;
+  if (da.phaseTicks < DYNAMIC_ARENA_CONFIG.TIDE_HIGH_TICKS) {
+    da.tidePulse = 'high';
+    pulseScale = 1;
+  } else if (da.phaseTicks < DYNAMIC_ARENA_CONFIG.TIDE_LOW_TICKS) {
+    da.tidePulse = 'low';
+    pulseScale = DYNAMIC_ARENA_CONFIG.TIDE_LOW_SCALE;
+  } else {
+    da.tidePulse = 'calm';
+    da.windVectorX = 0;
+    da.windVectorY = 0;
+    return;
+  }
+
+  da.windVectorX = da.currentDirectionX * DYNAMIC_ARENA_CONFIG.WIND_BASE_X * pulseScale;
+  da.windVectorY = da.currentDirectionX * DYNAMIC_ARENA_CONFIG.WIND_BASE_Y * pulseScale;
 
   // Dual-band opposing hostile currents (upper vs lower strata) — zero drift compensation
   for (const p of orderedPlayers) {

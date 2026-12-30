@@ -99,6 +99,8 @@ export function resetTrainingPositionsAndStocks(
 
     player.eliminated = false;
     player.lastHitById = null;
+    player.lastHitByTicksRemaining = 0;
+    player.lastHazardCause = null;
     player.physics.position.x = spawn.x;
     player.physics.position.y = spawn.y;
     player.physics.previousPosition.x = spawn.x;

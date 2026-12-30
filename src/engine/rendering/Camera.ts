@@ -50,7 +50,8 @@ export class Camera {
   public updateFraming(
     targets: readonly Vector2[],
     arena: ArenaDefinition,
-    lastStockDrama = false
+    lastStockDrama = false,
+    focusBias?: Vector2
   ): void {
     if (targets.length === 0) {
       return;
@@ -74,8 +75,8 @@ export class Camera {
     minY = Math.max(bounds.top + 60, Math.min(bounds.bottom - 60, minY));
     maxY = Math.max(bounds.top + 60, Math.min(bounds.bottom - 60, maxY));
 
-    const targetCenterX = (minX + maxX) * 0.5;
-    const targetCenterY = (minY + maxY) * 0.5 - 28;
+    const targetCenterX = (minX + maxX) * 0.5 + (focusBias?.x ?? 0);
+    const targetCenterY = (minY + maxY) * 0.5 - 28 + (focusBias?.y ?? 0);
 
     const spanX = Math.max(320, maxX - minX + HORIZONTAL_PADDING * 2);
     const spanY = Math.max(240, maxY - minY + VERTICAL_PADDING * 2);

@@ -3,6 +3,7 @@ import type { SpriteStateName } from '../../types/manifest';
 import type { World } from '../core/World';
 import type {
   ActiveArenaBuff,
+  ArenaHazardCause,
   ArenaHazardPhase,
   ArenaId,
   ArenaPowerUpId,
@@ -18,6 +19,7 @@ import type {
   ProjectileArchetype,
   ProjectileRuntime,
   ProjectileShape,
+  TidePulseState,
 } from '../types';
 
 export interface NetLobbyState {
@@ -79,6 +81,9 @@ export interface NetPlayerSnapshot {
   rp: number;
   rcx: number;
   rcy: number;
+  lhb?: PlayerSlot | null;
+  lhbt?: number;
+  lhc?: ArenaHazardCause | null;
 }
 
 export interface NetProjectileSnapshot {
@@ -118,8 +123,22 @@ export interface NetDynamicArenaSnapshot {
   px: number;
   cp: string[];
   sp?: string[];
+  oh?: string[];
+  oht?: string[];
+  ohc?: number;
+  tp?: TidePulseState;
+  mpc?: Record<number, number>;
   pu: { id: number; k: ArenaPowerUpId; x: number; y: number; lt: number } | null;
-  mn: Array<{ id: number; x: number; y: number; vx: number; f: FacingDirection; cd: number; lt: number }>;
+  mn: Array<{
+    id: number;
+    x: number;
+    y: number;
+    vx: number;
+    f: FacingDirection;
+    cd: number;
+    pr?: number;
+    lt: number;
+  }>;
   bf: Record<number, ActiveArenaBuff | null>;
 }
 
@@ -188,6 +207,11 @@ export function captureWorldSnapshot(
       px: da.pendulumX,
       cp: [...da.collapsedPlatformIds],
       sp: [...da.solidifiedPlatformIds],
+      oh: [...da.overheatedPlatformIds],
+      oht: [...da.overheatTelegraphPlatformIds],
+      ohc: da.overheatCycleTicks,
+      tp: da.tidePulse,
+      mpc: { ...da.minionParryCooldownBySlot },
       pu: da.powerUp
         ? {
             id: da.powerUp.id,
@@ -204,6 +228,7 @@ export function captureWorldSnapshot(
         vx: round1(m.velocity.x),
         f: m.facing,
         cd: m.attackCooldownTicks,
+        pr: m.parriedTicks,
         lt: m.lifeTicks,
       })),
       bf: { ...da.buffsBySlot },
@@ -277,6 +302,9 @@ function capturePlayer(p: PlayerRuntime): NetPlayerSnapshot {
     rp: p.combat.respawnPlatformTicks,
     rcx: round1(p.combat.respawnCenter.x),
     rcy: round1(p.combat.respawnCenter.y),
+    lhb: p.lastHitById,
+    lhbt: p.lastHitByTicksRemaining,
+    lhc: p.lastHazardCause,
   };
 }
 
@@ -314,6 +342,11 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
     world.dynamicArena.pendulumX = srcDa.px;
     world.dynamicArena.collapsedPlatformIds = [...srcDa.cp];
     world.dynamicArena.solidifiedPlatformIds = srcDa.sp ? [...srcDa.sp] : [];
+    world.dynamicArena.overheatedPlatformIds = srcDa.oh ? [...srcDa.oh] : [];
+    world.dynamicArena.overheatTelegraphPlatformIds = srcDa.oht ? [...srcDa.oht] : [];
+    world.dynamicArena.overheatCycleTicks = srcDa.ohc ?? 0;
+    world.dynamicArena.tidePulse = srcDa.tp ?? 'calm';
+    world.dynamicArena.minionParryCooldownBySlot = srcDa.mpc ? { ...srcDa.mpc } : {};
     world.dynamicArena.powerUp = srcDa.pu
       ? {
           id: srcDa.pu.id,
@@ -331,6 +364,7 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
       velocity: { x: m.vx, y: 0 },
       facing: m.f,
       attackCooldownTicks: m.cd,
+      parriedTicks: m.pr ?? 0,
       lifeTicks: m.lt,
       active: true,
     }));
@@ -397,6 +431,9 @@ export function applyWorldSnapshot(world: World, snap: NetWorldSnapshot): void {
     dst.combat.respawnCenter.x = src.rcx;
     dst.combat.respawnCenter.y = src.rcy;
     dst.eliminated = src.s <= 0;
+    if (src.lhb !== undefined) dst.lastHitById = src.lhb;
+    if (src.lhbt !== undefined) dst.lastHitByTicksRemaining = src.lhbt;
+    if (src.lhc !== undefined) dst.lastHazardCause = src.lhc;
 
     dst.currentAction = src.act;
     dst.animationState = src.anim;

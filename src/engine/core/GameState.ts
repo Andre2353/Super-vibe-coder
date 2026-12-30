@@ -71,7 +71,7 @@ export function stepWorldTick(
   stepPrePhysicsCombatStates(world, inputs);
   stepPhysicsSystem(world, inputs, fixedDt);
   stepProjectiles(world, fixedDt);
-  stepDynamicArenaSystem(world, fixedDt);
+  stepDynamicArenaSystem(world, fixedDt, inputs);
   resolveMeleeSpecialHits(world);
   resolveCombatHitsAndBlastZones(world);
 }

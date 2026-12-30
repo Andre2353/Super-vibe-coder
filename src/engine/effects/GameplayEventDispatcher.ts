@@ -125,11 +125,19 @@ export function dispatchGameplayEventEffects(
       );
       break;
     }
-    case 'ko':
+    case 'ko': {
       particles.spawnKoExplosion(ev.position, ev.blastDirection);
-      screenShake.trigger(16, 16);
+      if (ev.cause === 'lava' || ev.cause === 'overheat') {
+        particles.spawnProjectileBurst(ev.position, '#ff7b36', 12);
+      } else if (ev.cause === 'pendulum') {
+        particles.spawnProjectileBurst(ev.position, '#ffd166', 12);
+      } else if (ev.cause === 'minion') {
+        particles.spawnProjectileBurst(ev.position, '#b48cff', 10);
+      }
+      screenShake.trigger(ev.killerId ? 17 : 16, 16);
       audio.play('ko_blast');
       break;
+    }
     case 'respawn':
       audio.play('respawn');
       break;

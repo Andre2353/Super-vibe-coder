@@ -1,6 +1,7 @@
 import { getActiveArenaBuff } from '../arena/DynamicArenaSystem';
 import {
   INPUT_BUFFER_CONFIG,
+  KO_ATTRIBUTION_WINDOW_TICKS,
   RESPAWN_CONFIG,
   SAMURAI_BALANCE_CONFIG,
 } from '../config/CombatConfig';
@@ -116,6 +117,12 @@ export function stepPrePhysicsCombatStates(
 
     if (combat.invulnerabilityTicks > 0) {
       combat.invulnerabilityTicks -= 1;
+    }
+    if (player.lastHitByTicksRemaining > 0) {
+      player.lastHitByTicksRemaining -= 1;
+      if (player.lastHitByTicksRemaining === 0) {
+        player.lastHitById = null;
+      }
     }
     if (combat.hurtFlashTicks > 0) {
       combat.hurtFlashTicks -= 1;
@@ -433,6 +440,8 @@ export function resolveCombatHitsAndBlastZones(world: World): void {
     const newDamage = applyPercentageDamage(target.combat.damage, effectiveDamage);
     target.combat.damage = newDamage;
     target.lastHitById = attacker.id;
+    target.lastHitByTicksRemaining = KO_ATTRIBUTION_WINDOW_TICKS;
+    target.lastHazardCause = null;
     attacker.stats.damageDealt += effectiveDamage;
 
     const launchSpeed =

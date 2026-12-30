@@ -539,43 +539,82 @@ export function renderDynamicArenaLayer(
     }
   }
 
-  // 2. Santuário das Ruínas Soul Resonance pulsing semisolid aura
-  if (world.arena.id === 'santuario_das_ruinas' && da.phase === 'active') {
+  // 2. Santuário das Ruínas floor polarity indicator & solidified wall-jump edge cues
+  if (world.arena.id === 'santuario_das_ruinas') {
+    const polarityColor = da.glyphPolaritySign >= 0 ? '#63f5ff' : '#ff66d9';
     ctx.save();
-    ctx.globalAlpha = 0.25 + ((tick >> 3) % 2) * 0.14;
-    ctx.fillStyle = '#9ff5c8';
-    for (const plat of world.arena.platforms) {
-      if (plat.kind === 'semisolid') {
-        ctx.fillRect(plat.x - 4, plat.y - 10, plat.width + 8, plat.height + 14);
+    ctx.globalAlpha = da.phase === 'active' ? 0.55 : 0.25;
+    ctx.fillStyle = polarityColor;
+    const mainPlat = world.arena.platforms.find((p) => p.id === 'santuario_main');
+    if (mainPlat) {
+      for (let x = mainPlat.x + 24; x < mainPlat.x + mainPlat.width - 24; x += 48) {
+        ctx.fillRect(x, mainPlat.y - 3, 24, 3);
+      }
+    }
+    if (da.solidifiedPlatformIds.length > 0) {
+      ctx.globalAlpha = 0.32 + ((tick >> 3) % 2) * 0.14;
+      for (const plat of world.arena.platforms) {
+        if (!da.solidifiedPlatformIds.includes(plat.id)) continue;
+        ctx.fillStyle = polarityColor;
+        ctx.fillRect(plat.x - 4, plat.y - 8, plat.width + 8, Math.max(plat.height, 28) + 10);
+        // Side wall-jump grip markers
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(plat.x - 4, plat.y, 4, Math.max(plat.height, 28));
+        ctx.fillRect(plat.x + plat.width, plat.y, 4, Math.max(plat.height, 28));
       }
     }
     ctx.restore();
   }
 
-  // 3. Forja Vulcânica rising Maré de Magma + lethal dynamicBlastBottomY line
-  if (world.arena.id === 'forja_vulcanica' && da.lavaLevelY < 835) {
-    const ly = Math.round(da.lavaLevelY);
-    ctx.fillStyle = '#8c1a10';
-    ctx.fillRect(-100, ly, 1800, 1100 - ly);
-    ctx.fillStyle = '#ff6a1a';
-    ctx.fillRect(-100, ly, 1800, 18);
-    ctx.fillStyle = '#ffe07a';
-    const shift = (tick * 2) % 48;
-    for (let x = -100; x < 1700; x += 48) {
-      ctx.fillRect(x + shift, ly + 4, 22, 5);
+  // 3. Forja Vulcânica rising Maré de Magma + overheat telegraphs + lethal blast line
+  if (world.arena.id === 'forja_vulcanica') {
+    if (da.overheatTelegraphPlatformIds.length > 0 || da.overheatedPlatformIds.length > 0) {
+      const flash = (tick >> 2) % 2 === 0;
+      for (const plat of world.arena.platforms) {
+        if (da.overheatTelegraphPlatformIds.includes(plat.id)) {
+          ctx.fillStyle = flash ? '#ffd166' : '#ff7b36';
+          ctx.fillRect(plat.x, plat.y - 4, plat.width, 4);
+        } else if (da.overheatedPlatformIds.includes(plat.id)) {
+          ctx.fillStyle = flash ? '#fff3b0' : '#ff3b30';
+          ctx.fillRect(plat.x - 2, plat.y - 6, plat.width + 4, 8);
+        }
+      }
     }
-    const blastY = Math.round(da.dynamicBlastBottomY);
-    ctx.fillStyle = '#ffffff';
-    for (let x = 200; x < 1400; x += 64) {
-      ctx.fillRect(x, blastY, 24, 3);
+    if (da.lavaLevelY < 835) {
+      const ly = Math.round(da.lavaLevelY);
+      ctx.fillStyle = '#8c1a10';
+      ctx.fillRect(-100, ly, 1800, 1100 - ly);
+      ctx.fillStyle = '#ff6a1a';
+      ctx.fillRect(-100, ly, 1800, 18);
+      ctx.fillStyle = '#ffe07a';
+      const shift = (tick * 2) % 48;
+      for (let x = -100; x < 1700; x += 48) {
+        ctx.fillRect(x + shift, ly + 4, 22, 5);
+      }
+      const blastY = Math.round(da.dynamicBlastBottomY);
+      ctx.fillStyle = '#ffffff';
+      for (let x = 200; x < 1400; x += 64) {
+        ctx.fillRect(x, blastY, 24, 3);
+      }
     }
   }
 
-  // 4. Catedral do Eclipse swinging pendulum bell
+  // 4. Catedral do Eclipse swinging pendulum bell + future arc telegraph trail
   if (world.arena.id === 'catedral_do_eclipse') {
     const bx = Math.round(da.pendulumX);
     const by = 540;
     ctx.save();
+    if (da.phase === 'telegraph' || da.phase === 'active') {
+      const dotColor = da.phase === 'telegraph' ? '#ffe066' : '#ff9f1c';
+      ctx.fillStyle = dotColor;
+      ctx.globalAlpha = da.phase === 'telegraph' ? 0.55 : 0.35;
+      for (let step = 1; step <= 4; step++) {
+        const futAngle = Math.sin((tick + step * 10) * 0.038) * 0.82;
+        const fx = Math.round(800 + Math.sin(futAngle) * 340);
+        ctx.fillRect(fx - 4, by - 4, 8, 8);
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(bx - 3, 180, 6, by - 180);
     ctx.fillStyle = da.phase === 'active' ? '#ffd166' : '#6c5c85';
@@ -585,16 +624,19 @@ export function renderDynamicArenaLayer(
     ctx.restore();
   }
 
-  // 5. Relicário das Marés opposing dual-band current streaks (upper vs lower strata)
+  // 5. Relicário das Marés opposing dual-band current streaks differentiated by tidePulse
   if (world.arena.id === 'relicario_das_mares' && da.phase === 'active') {
     ctx.save();
-    ctx.globalAlpha = 0.3;
+    const isCalm = da.tidePulse === 'calm';
+    ctx.globalAlpha = isCalm ? 0.12 : da.tidePulse === 'high' ? 0.36 : 0.22;
+    const streakLen = da.tidePulse === 'high' ? 68 : da.tidePulse === 'low' ? 40 : 18;
+    const speed = isCalm ? 0 : da.tidePulse === 'high' ? 6 : 3;
     for (const y of [360, 420, 520, 580]) {
       const bandSign = y < 480 ? 1 : -1;
       ctx.fillStyle = bandSign > 0 ? '#6fffe9' : '#ffbf69';
-      const shift = (((tick * 5 * da.currentDirectionX * bandSign) % 180) + 180) % 180;
+      const shift = (((tick * speed * da.currentDirectionX * bandSign) % 180) + 180) % 180;
       for (let x = 260; x < 1340; x += 180) {
-        ctx.fillRect(x + shift - 90, y, 56, 4);
+        ctx.fillRect(x + shift - 90, y, streakLen, 4);
       }
     }
     ctx.restore();
@@ -605,19 +647,20 @@ export function renderDynamicArenaLayer(
     if (!m.active) continue;
     const mx = Math.round(m.position.x);
     const my = Math.round(m.position.y);
-    const telegraphing = m.velocity.x === 0 && m.lifeTicks > 280;
+    const parried = m.parriedTicks > 0;
+    const telegraphing = !parried && m.velocity.x === 0 && m.lifeTicks > 280;
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(mx - 16, my - 46, 32, 46);
-    ctx.fillStyle = '#2d243b';
+    ctx.fillStyle = parried ? '#28536b' : '#2d243b';
     ctx.fillRect(mx - 12, my - 42, 24, 38);
-    ctx.fillStyle = telegraphing ? '#ffe066' : '#b48cff';
+    ctx.fillStyle = parried ? '#63f5ff' : telegraphing ? '#ffe066' : '#b48cff';
     ctx.fillRect(mx - 6, my - 34, 12, 8);
-    ctx.fillStyle = '#ff5548';
+    ctx.fillStyle = parried ? '#ffd166' : '#ff5548';
     ctx.fillRect(mx + m.facing * 2, my - 32, 4, 4);
-    ctx.fillStyle = telegraphing ? '#ff5548' : '#dce6f2';
+    ctx.fillStyle = parried ? '#63f5ff' : telegraphing ? '#ff5548' : '#dce6f2';
     ctx.fillRect(mx + m.facing * 12, my - 26, 16 * m.facing, 6);
-    if (telegraphing) {
-      ctx.fillStyle = '#ffe066';
+    if (telegraphing || parried) {
+      ctx.fillStyle = parried ? '#63f5ff' : '#ffe066';
       ctx.fillRect(mx - 4, my - 56, 8, 8);
     }
   }

@@ -98,7 +98,17 @@ export class CanvasRenderer {
       livingPlayers.length === 2 &&
       livingPlayers[0]!.combat.stocks === 1 &&
       livingPlayers[1]!.combat.stocks === 1;
-    camera.updateFraming(framingTargets, world.arena, lastStockDrama);
+    const da = world.dynamicArena;
+    let focusBias: Vector2 | undefined;
+    if (da.enabled) {
+      if (world.arena.id === 'forja_vulcanica') {
+        const rise = Math.max(0, 840 - da.lavaLevelY);
+        focusBias = { x: 0, y: -Math.min(60, rise * 0.18) };
+      } else if (world.arena.id === 'bastilha_flutuante') {
+        focusBias = { x: Math.sin(da.counterweightAngleRad) * 45, y: 0 };
+      }
+    }
+    camera.updateFraming(framingTargets, world.arena, lastStockDrama, focusBias);
 
     // 1. Low-res buffer screen-space sky & Bayer-dithered parallax backdrop
     bctx.setTransform(1, 0, 0, 1, 0, 0);
