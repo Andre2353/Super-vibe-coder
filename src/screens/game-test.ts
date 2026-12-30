@@ -3,6 +3,7 @@ import { DEFAULT_P1_ID, DEFAULT_P2_ID } from '../data/roster';
 import { GameEngine } from '../engine/core/GameEngine';
 import { buildPresetFighterConfigs } from '../engine/core/TeamConfig';
 import { DEFAULT_STOCKS } from '../engine/core/World';
+import { serializeReplay } from '../engine/replay/ReplaySystem';
 import type { ArenaSelectionId, FighterSlotConfig, MatchPreset } from '../engine/types';
 import { GameControls } from '../ui/GameControls';
 import { GameHUD } from '../ui/GameHUD';
@@ -118,12 +119,66 @@ export function mountGameTest(
       onExitHome: () => {
         navigate('/');
       },
+      onToggleTraining: (enabled) => {
+        engine?.setTrainingLabConfig({ enabled });
+      },
+      onToggleTrainingHitboxes: (showHitboxes) => {
+        engine?.setTrainingLabConfig({ showHitboxes });
+      },
+      onChangeDummyMode: (dummyMode) => {
+        engine?.setTrainingLabConfig({ dummyMode });
+      },
+      onChangeDummyDamage: (dummyResetDamage) => {
+        engine?.setTrainingLabConfig({ dummyResetDamage });
+        engine?.resetTrainingState();
+      },
+      onResetTraining: () => {
+        engine?.resetTrainingState();
+      },
+      onToggleReplayRecord: () => {
+        if (!engine) return false;
+        if (engine.isRecordingReplay()) {
+          const saved = engine.stopReplayRecording();
+          if (saved) {
+            controls.setReplayStatus(`Salvo (${saved.totalTicks}t)`);
+          }
+          return false;
+        }
+        engine.startReplayRecording();
+        return true;
+      },
+      onPlayReplay: () => {
+        if (!engine) return false;
+        const last = engine.getLastReplay();
+        if (!last) return false;
+        return engine.playReplay(last);
+      },
+      onExportReplay: () => {
+        if (!engine) return false;
+        const last = engine.getLastReplay();
+        if (!last) return false;
+        const json = serializeReplay(last);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `svc-replay-${last.resolvedArenaId}-${last.seed}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+        return true;
+      },
     }
   );
 
   canvasFrame.append(canvas, hud.element);
   stageViewport.appendChild(canvasFrame);
-  root.append(controls.toolbarElement, controls.teamDrawerElement, stageViewport, controls.helpBarElement);
+  root.append(
+    controls.toolbarElement,
+    controls.teamDrawerElement,
+    controls.trainingDrawerElement,
+    stageViewport,
+    controls.helpBarElement
+  );
   container.replaceChildren(root);
 
   engine = new GameEngine({
@@ -136,6 +191,9 @@ export function mountGameTest(
     onHudUpdate: (snapshot) => {
       hud.update(snapshot);
       controls.syncFromSnapshot(snapshot);
+    },
+    onTrainingReadout: (readout) => {
+      controls.updateTrainingReadout(readout);
     },
   });
 

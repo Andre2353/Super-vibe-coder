@@ -177,6 +177,10 @@ export class World {
     return this.players;
   }
 
+  public getFighterConfigs(): FighterSlotConfig[] {
+    return this.fighterConfigs.map((cfg) => ({ ...cfg }));
+  }
+
   public getPlayerById(id: PlayerSlot): PlayerRuntime | undefined {
     return this.players.find((p) => p.id === id);
   }

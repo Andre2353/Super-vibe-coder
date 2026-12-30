@@ -1,5 +1,10 @@
 import { ARENAS } from '../data/arenas';
 import { ROSTER_LIST } from '../data/roster';
+import {
+  TRAINING_DAMAGE_PRESETS,
+  type TrainingDummyMode,
+  type TrainingLabReadout,
+} from '../engine/training/TrainingLabController';
 import type {
   ArenaSelectionId,
   CpuDifficulty,
@@ -22,6 +27,14 @@ export interface GameControlsHandlers {
   onToggleMute: () => boolean;
   onVolumeChange: (volume: number) => void;
   onExitHome: () => void;
+  onToggleTraining: (enabled: boolean) => void;
+  onToggleTrainingHitboxes: (show: boolean) => void;
+  onChangeDummyMode: (mode: TrainingDummyMode) => void;
+  onChangeDummyDamage: (damage: number) => void;
+  onResetTraining: () => void;
+  onToggleReplayRecord: () => boolean;
+  onPlayReplay: () => boolean;
+  onExportReplay: () => boolean;
 }
 
 export interface GameControlsInitState {
@@ -42,6 +55,7 @@ export interface GameControlsInitState {
 export class GameControls {
   public readonly toolbarElement: HTMLElement;
   public readonly teamDrawerElement: HTMLElement;
+  public readonly trainingDrawerElement: HTMLElement;
   public readonly helpBarElement: HTMLElement;
 
   private readonly arenaSelect: HTMLSelectElement;
@@ -50,6 +64,17 @@ export class GameControls {
   private readonly ffBtn: HTMLButtonElement;
   private readonly dynamicBtn: HTMLButtonElement;
   private readonly teamsToggleBtn: HTMLButtonElement;
+  private readonly labToggleBtn: HTMLButtonElement;
+  private readonly trainingHitboxBtn: HTMLButtonElement;
+  private readonly dummyModeSelect: HTMLSelectElement;
+  private readonly dummyDamageSelect: HTMLSelectElement;
+  private readonly trainingResetBtn: HTMLButtonElement;
+  private readonly replayRecordBtn: HTMLButtonElement;
+  private readonly replayPlayBtn: HTMLButtonElement;
+  private readonly replayExportBtn: HTMLButtonElement;
+  private readonly replayStatusSpan: HTMLSpanElement;
+  private readonly readoutP1Span: HTMLSpanElement;
+  private readonly readoutDummySpan: HTMLSpanElement;
   private readonly pauseBtn: HTMLButtonElement;
   private readonly restartBtn: HTMLButtonElement;
   private readonly debugBtn: HTMLButtonElement;
@@ -61,6 +86,8 @@ export class GameControls {
   private currentFighters: FighterSlotConfig[];
   private currentFriendlyFire: boolean;
   private currentDynamicArenas: boolean;
+  private currentTrainingEnabled = false;
+  private currentTrainingHitboxes = true;
   private readonly handlers: GameControlsHandlers;
   private readonly cleanups: Array<() => void> = [];
 
@@ -127,7 +154,11 @@ export class GameControls {
       `Times (${this.currentFighters.length})`,
       'arcade-btn arcade-btn--ghost arcade-btn--compact'
     );
-    configGroup.append(this.ffBtn, this.dynamicBtn, this.teamsToggleBtn);
+    this.labToggleBtn = this.createButton(
+      'Treino: OFF',
+      'arcade-btn arcade-btn--ghost arcade-btn--compact'
+    );
+    configGroup.append(this.ffBtn, this.dynamicBtn, this.teamsToggleBtn, this.labToggleBtn);
 
     const actionsGroup = document.createElement('div');
     actionsGroup.className = 'game-toolbar__actions';
@@ -168,6 +199,77 @@ export class GameControls {
     this.teamDrawerElement.className = 'team-config-drawer';
     this.teamDrawerElement.hidden = true;
     this.renderTeamDrawer();
+
+    // Collapsible Training Lab + Compact Replay Drawer
+    this.trainingDrawerElement = document.createElement('section');
+    this.trainingDrawerElement.className = 'training-lab-drawer';
+    this.trainingDrawerElement.hidden = true;
+
+    const labRow = document.createElement('div');
+    labRow.className = 'training-lab-drawer__row';
+
+    this.trainingHitboxBtn = this.createButton(
+      'Hitboxes: ON',
+      'arcade-btn arcade-btn--ghost arcade-btn--compact arcade-btn--active'
+    );
+    this.dummyModeSelect = this.createSelect(
+      'Dummy',
+      [
+        { value: 'stand', label: 'Parado' },
+        { value: 'recover', label: 'Recuperar' },
+        { value: 'ledge_tech', label: 'Ledge-Tech' },
+        { value: 'evade', label: 'Esquivar' },
+      ],
+      'recover',
+      labRow
+    );
+    this.dummyDamageSelect = this.createSelect(
+      'Dummy %',
+      TRAINING_DAMAGE_PRESETS.map((n) => ({ value: String(n), label: `${n}%` })),
+      '0',
+      labRow
+    );
+    this.trainingResetBtn = this.createButton(
+      'Reset Pos/Stocks',
+      'arcade-btn arcade-btn--compact'
+    );
+
+    const replayGroup = document.createElement('div');
+    replayGroup.className = 'training-lab-drawer__replays';
+    this.replayRecordBtn = this.createButton(
+      'Gravar Replay',
+      'arcade-btn arcade-btn--ghost arcade-btn--compact'
+    );
+    this.replayPlayBtn = this.createButton(
+      'Rever',
+      'arcade-btn arcade-btn--ghost arcade-btn--compact'
+    );
+    this.replayExportBtn = this.createButton(
+      'Exportar JSON',
+      'arcade-btn arcade-btn--ghost arcade-btn--compact'
+    );
+    this.replayStatusSpan = document.createElement('span');
+    this.replayStatusSpan.className = 'training-lab-drawer__status';
+    this.replayStatusSpan.textContent = 'Replay: pronto';
+    replayGroup.append(
+      this.replayRecordBtn,
+      this.replayPlayBtn,
+      this.replayExportBtn,
+      this.replayStatusSpan
+    );
+
+    labRow.prepend(this.trainingHitboxBtn);
+    labRow.append(this.trainingResetBtn, replayGroup);
+
+    const readoutRow = document.createElement('div');
+    readoutRow.className = 'training-lab-drawer__readout';
+    this.readoutP1Span = document.createElement('span');
+    this.readoutP1Span.textContent = 'P1: idle | 0% | DI(0,0)';
+    this.readoutDummySpan = document.createElement('span');
+    this.readoutDummySpan.textContent = 'Dummy: idle | 0% | DI(0,0)';
+    readoutRow.append(this.readoutP1Span, this.readoutDummySpan);
+
+    this.trainingDrawerElement.append(labRow, readoutRow);
 
     // Compact controls cheat-sheet bar
     this.helpBarElement = document.createElement('section');
@@ -221,6 +323,52 @@ export class GameControls {
       this.teamsToggleBtn.classList.toggle('arcade-btn--active', !this.teamDrawerElement.hidden);
       this.teamsToggleBtn.blur();
     });
+    this.bind(this.labToggleBtn, 'click', () => {
+      this.currentTrainingEnabled = !this.currentTrainingEnabled;
+      this.labToggleBtn.textContent = this.currentTrainingEnabled ? 'Treino: ON' : 'Treino: OFF';
+      this.labToggleBtn.classList.toggle('arcade-btn--active', this.currentTrainingEnabled);
+      this.trainingDrawerElement.hidden = !this.currentTrainingEnabled;
+      handlers.onToggleTraining(this.currentTrainingEnabled);
+      this.labToggleBtn.blur();
+    });
+    this.bind(this.trainingHitboxBtn, 'click', () => {
+      this.currentTrainingHitboxes = !this.currentTrainingHitboxes;
+      this.trainingHitboxBtn.textContent = this.currentTrainingHitboxes
+        ? 'Hitboxes: ON'
+        : 'Hitboxes: OFF';
+      this.trainingHitboxBtn.classList.toggle('arcade-btn--active', this.currentTrainingHitboxes);
+      handlers.onToggleTrainingHitboxes(this.currentTrainingHitboxes);
+      this.trainingHitboxBtn.blur();
+    });
+    this.bind(this.dummyModeSelect, 'change', () => {
+      handlers.onChangeDummyMode(this.dummyModeSelect.value as TrainingDummyMode);
+      this.dummyModeSelect.blur();
+    });
+    this.bind(this.dummyDamageSelect, 'change', () => {
+      handlers.onChangeDummyDamage(Number(this.dummyDamageSelect.value));
+      this.dummyDamageSelect.blur();
+    });
+    this.bind(this.trainingResetBtn, 'click', () => {
+      handlers.onResetTraining();
+      this.trainingResetBtn.blur();
+    });
+    this.bind(this.replayRecordBtn, 'click', () => {
+      const recording = handlers.onToggleReplayRecord();
+      this.replayRecordBtn.textContent = recording ? 'Parar Rec' : 'Gravar Replay';
+      this.replayRecordBtn.classList.toggle('arcade-btn--active', recording);
+      this.replayStatusSpan.textContent = recording ? 'Gravando...' : 'Replay salvo';
+      this.replayRecordBtn.blur();
+    });
+    this.bind(this.replayPlayBtn, 'click', () => {
+      const started = handlers.onPlayReplay();
+      this.replayStatusSpan.textContent = started ? 'Reproduzindo...' : 'Sem replay salvo';
+      this.replayPlayBtn.blur();
+    });
+    this.bind(this.replayExportBtn, 'click', () => {
+      const exported = handlers.onExportReplay();
+      this.replayStatusSpan.textContent = exported ? 'JSON exportado' : 'Sem replay salvo';
+      this.replayExportBtn.blur();
+    });
     this.bind(this.pauseBtn, 'click', () => {
       handlers.onTogglePause();
       this.pauseBtn.blur();
@@ -270,6 +418,24 @@ export class GameControls {
     if (this.arenaSelect.value !== snapshot.arenaId) {
       this.arenaSelect.value = snapshot.arenaId;
     }
+  }
+
+  public updateTrainingReadout(readout: TrainingLabReadout): void {
+    if (readout.p1) {
+      const f = readout.p1;
+      const move = f.attackId
+        ? `${f.attackId} ${f.moveTick}t [${f.startup}/${f.active}/${f.recovery}]`
+        : '—';
+      this.readoutP1Span.textContent = `P1 ${f.characterId}: ${f.action} | ${f.damage}% | stun:${f.hitstunTicks} lag:${f.landingLagTicks} | ${move} | DI(${f.diX},${f.diY})`;
+    }
+    if (readout.dummy) {
+      const d = readout.dummy;
+      this.readoutDummySpan.textContent = `Dummy ${d.characterId} (${readout.dummyMode}): ${d.action} | ${d.damage}% | stun:${d.hitstunTicks} lag:${d.landingLagTicks} | DI(${d.diX},${d.diY})`;
+    }
+  }
+
+  public setReplayStatus(text: string): void {
+    this.replayStatusSpan.textContent = text;
   }
 
   public destroy(): void {

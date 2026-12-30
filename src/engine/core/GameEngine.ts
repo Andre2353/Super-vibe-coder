@@ -1,13 +1,31 @@
 import { ROSTER_IDS } from '../../data/roster';
 import { CpuController } from '../ai/CpuController';
 import { AudioEngine } from '../audio/AudioEngine';
+import { dispatchGameplayEventEffects } from '../effects/GameplayEventDispatcher';
 import { ParticleSystem } from '../effects/ParticleSystem';
 import { ScreenShake } from '../effects/ScreenShake';
-import { InputManager, createEmptyInputFrame } from '../input/InputManager';
+import {
+  InputManager,
+  createEmptyInputFrame,
+  encodeInputMask,
+} from '../input/InputManager';
+import {
+  ReplayPlayer,
+  ReplayRecorder,
+  type CompactReplayData,
+} from '../replay/ReplaySystem';
 import { Camera } from '../rendering/Camera';
 import { CanvasRenderer } from '../rendering/CanvasRenderer';
 import { DebugRenderer } from '../rendering/DebugRenderer';
 import { SpriteRenderer } from '../rendering/SpriteRenderer';
+import {
+  buildTrainingFrameReadout,
+  computeTrainingDummyInput,
+  createDefaultTrainingLabConfig,
+  resetTrainingPositionsAndStocks,
+  type TrainingLabConfig,
+  type TrainingLabReadout,
+} from '../training/TrainingLabController';
 import {
   FIXED_DT,
   type ArenaSelectionId,
@@ -23,6 +41,7 @@ export interface GameEngineOptions extends WorldConfig {
   canvas: HTMLCanvasElement;
   cpuDifficulty?: CpuDifficulty;
   onHudUpdate?: (snapshot: MatchHudSnapshot) => void;
+  onTrainingReadout?: (readout: TrainingLabReadout) => void;
 }
 
 /**
@@ -43,8 +62,15 @@ export class GameEngine {
   private readonly particles: ParticleSystem;
   private readonly screenShake: ScreenShake;
   private readonly cpu: CpuController;
+  private readonly replayRecorder = new ReplayRecorder();
+  private readonly replayPlayer = new ReplayPlayer();
 
   private readonly onHudUpdate?: (snapshot: MatchHudSnapshot) => void;
+  private readonly onTrainingReadout?: (readout: TrainingLabReadout) => void;
+  private trainingConfig: TrainingLabConfig = createDefaultTrainingLabConfig();
+  private dummyPrevMask = 0;
+  private lastP1Mask = 0;
+  private lastDummyMask = 0;
   private cpuDifficulty: CpuDifficulty;
   private debugEnabled = false;
   private destroyed = false;
@@ -64,6 +90,7 @@ export class GameEngine {
     this.cpu = new CpuController();
     this.cpuDifficulty = options.cpuDifficulty ?? 'off';
     this.onHudUpdate = options.onHudUpdate;
+    this.onTrainingReadout = options.onTrainingReadout;
 
     this.spriteRenderer.preloadFighters([
       ...ROSTER_IDS,
@@ -126,6 +153,13 @@ export class GameEngine {
     this.screenShake.reset(this.world.seed ^ 0x50607080);
     this.camera.resetToArena(this.world.arena);
     this.cpu.reset();
+    this.dummyPrevMask = 0;
+    this.lastP1Mask = 0;
+    this.lastDummyMask = 0;
+    this.replayPlayer.stop();
+    if (this.replayRecorder.isRecording()) {
+      this.replayRecorder.start(this.world);
+    }
     this.input.clearAll();
     this.loop.reset();
     if (this.loop.isPaused()) {
@@ -176,6 +210,93 @@ export class GameEngine {
     return this.cpuDifficulty;
   }
 
+  public setTrainingLabConfig(partial: Partial<TrainingLabConfig>): void {
+    const wasEnabled = this.trainingConfig.enabled;
+    this.trainingConfig = { ...this.trainingConfig, ...partial };
+    if (this.trainingConfig.enabled && (!wasEnabled || partial.showHitboxes !== undefined)) {
+      this.debugEnabled = this.trainingConfig.showHitboxes;
+    }
+    if (!this.trainingConfig.enabled && wasEnabled) {
+      this.dummyPrevMask = 0;
+    }
+    this.pushHudSnapshot(true);
+    this.pushTrainingReadout();
+  }
+
+  public getTrainingLabConfig(): TrainingLabConfig {
+    return { ...this.trainingConfig };
+  }
+
+  public resetTrainingState(): void {
+    resetTrainingPositionsAndStocks(this.world, this.trainingConfig.dummyResetDamage);
+    this.particles.reset(this.world.seed ^ 0x10203040);
+    this.screenShake.reset(this.world.seed ^ 0x50607080);
+    this.camera.resetToArena(this.world.arena);
+    this.cpu.reset();
+    this.dummyPrevMask = 0;
+    this.lastP1Mask = 0;
+    this.lastDummyMask = 0;
+    this.pushHudSnapshot(true);
+    this.pushTrainingReadout();
+  }
+
+  public startReplayRecording(): void {
+    if (this.destroyed || this.replayPlayer.isPlaying()) {
+      return;
+    }
+    this.replayRecorder.start(this.world);
+  }
+
+  public stopReplayRecording(): CompactReplayData | null {
+    return this.replayRecorder.stop(this.world);
+  }
+
+  public isRecordingReplay(): boolean {
+    return this.replayRecorder.isRecording();
+  }
+
+  public getRecordedReplayTicks(): number {
+    return this.replayRecorder.getRecordedTicks();
+  }
+
+  public getLastReplay(): CompactReplayData | null {
+    return this.replayRecorder.getLastReplay();
+  }
+
+  public playReplay(replay: CompactReplayData): boolean {
+    if (this.destroyed || replay.ticks.length === 0) {
+      return false;
+    }
+    if (this.replayRecorder.isRecording()) {
+      this.replayRecorder.cancel();
+    }
+    this.reset({
+      seed: replay.seed,
+      arenaId: replay.arenaSelection,
+      fighters: replay.fighters.map((f) => ({ ...f })),
+      friendlyFire: replay.friendlyFire,
+      dynamicArenas: replay.dynamicArenas,
+      stocks: replay.stocks,
+    });
+    this.replayPlayer.load(replay);
+    this.world.phase = 'fighting';
+    this.pushHudSnapshot(true);
+    return true;
+  }
+
+  public stopReplayPlayback(): void {
+    this.replayPlayer.stop();
+    this.pushHudSnapshot(true);
+  }
+
+  public isPlayingReplay(): boolean {
+    return this.replayPlayer.isPlaying();
+  }
+
+  public getReplayPlaybackProgress(): { tick: number; total: number } {
+    return this.replayPlayer.getProgress();
+  }
+
   public getSnapshot(): MatchHudSnapshot {
     return buildMatchHudSnapshot(
       this.world,
@@ -187,25 +308,86 @@ export class GameEngine {
 
   private handleFixedUpdate(fixedDt: number): void {
     if (this.world.phase === 'fighting') {
-      const p1Raw = this.input.consumePlayerFrame(1);
-      const p2Raw = this.input.consumePlayerFrame(2);
-      const inputs = this.world.players.map((player) => {
-        if (player.controlType === 'cpu') {
-          const level = player.cpuDifficulty ?? (this.cpuDifficulty === 'off' ? 'medium' : this.cpuDifficulty);
-          return this.cpu.computeInputFrame(this.world, player.id, level);
+      if (this.replayPlayer.isPlaying()) {
+        this.input.clearAll();
+        const replayInputs = this.replayPlayer.consumeNextTickInputs();
+        if (!replayInputs) {
+          this.pushHudSnapshot(true);
+        } else {
+          this.lastP1Mask = replayInputs[0] ? encodeInputMask(replayInputs[0]) & 0xff : 0;
+          this.lastDummyMask = replayInputs[1] ? encodeInputMask(replayInputs[1]) & 0xff : 0;
+          stepWorldTick(this.world, replayInputs, fixedDt);
+          this.processWorldEvents();
+          this.emitRunningEffects();
+          this.emitProjectileTrails();
         }
-        if (this.world.players.length === 2 && player.id === 2 && this.cpuDifficulty !== 'off') {
-          return this.cpu.computeInputFrame(this.world, player.id, this.cpuDifficulty);
-        }
-        if (player.humanSlot === 1) return p1Raw;
-        if (player.humanSlot === 2) return p2Raw;
-        return createEmptyInputFrame();
-      });
+      } else {
+        const p1Raw = this.input.consumePlayerFrame(1);
+        const p2Raw = this.input.consumePlayerFrame(2);
+        const inputs = this.world.players.map((player) => {
+          if (this.trainingConfig.enabled && player.id !== 1) {
+            const res = computeTrainingDummyInput(
+              this.world,
+              player,
+              this.trainingConfig,
+              this.cpu,
+              this.dummyPrevMask
+            );
+            if (player.id === 2) {
+              this.dummyPrevMask = res.nextMask;
+            }
+            return res.frame;
+          }
+          if (player.controlType === 'cpu') {
+            const level =
+              player.cpuDifficulty ??
+              (this.cpuDifficulty === 'off' ? 'medium' : this.cpuDifficulty);
+            return this.cpu.computeInputFrame(this.world, player.id, level);
+          }
+          if (this.world.players.length === 2 && player.id === 2 && this.cpuDifficulty !== 'off') {
+            return this.cpu.computeInputFrame(this.world, player.id, this.cpuDifficulty);
+          }
+          if (player.humanSlot === 1) return p1Raw;
+          if (player.humanSlot === 2) return p2Raw;
+          return createEmptyInputFrame();
+        });
 
-      stepWorldTick(this.world, inputs, fixedDt);
-      this.processWorldEvents();
-      this.emitRunningEffects();
-      this.emitProjectileTrails();
+        this.lastP1Mask = inputs[0] ? encodeInputMask(inputs[0]) & 0xff : 0;
+        this.lastDummyMask = inputs[1] ? encodeInputMask(inputs[1]) & 0xff : 0;
+
+        if (this.replayRecorder.isRecording()) {
+          this.replayRecorder.recordTick(inputs);
+        }
+
+        stepWorldTick(this.world, inputs, fixedDt);
+
+        if (this.trainingConfig.enabled) {
+          if (this.trainingConfig.autoResetDummyDamage) {
+            for (const p of this.world.players) {
+              if (
+                p.id !== 1 &&
+                p.combat.hitstunTicks === 0 &&
+                p.physics.grounded &&
+                p.combat.damage !== this.trainingConfig.dummyResetDamage
+              ) {
+                p.combat.damage = this.trainingConfig.dummyResetDamage;
+              }
+            }
+          }
+          const anyOut = this.world.players.some(
+            (p) => p.eliminated || p.combat.stocks <= 0
+          );
+          if (anyOut) {
+            resetTrainingPositionsAndStocks(this.world, this.trainingConfig.dummyResetDamage);
+            this.cpu.reset();
+            this.dummyPrevMask = 0;
+          }
+        }
+
+        this.processWorldEvents();
+        this.emitRunningEffects();
+        this.emitProjectileTrails();
+      }
     } else {
       this.input.clearAll();
     }
@@ -216,7 +398,11 @@ export class GameEngine {
     this.camera.setOffset(shake.x, shake.y);
 
     this.ticksSinceHudPush += 1;
-    this.pushHudSnapshot(this.ticksSinceHudPush >= 4);
+    const cadenceHit = this.ticksSinceHudPush >= 4;
+    this.pushHudSnapshot(cadenceHit);
+    if (cadenceHit && this.trainingConfig.enabled) {
+      this.pushTrainingReadout();
+    }
   }
 
   private handleRender(alpha: number, fps: number): void {
@@ -262,116 +448,9 @@ export class GameEngine {
   }
 
   private dispatchEventEffects(ev: GameplayEvent): void {
-    switch (ev.type) {
-      case 'match_started':
-        this.audio.play('match_start');
-        break;
-      case 'jump': {
-        const player = this.world.players[ev.playerId - 1]!;
-        this.particles.spawnJumpBurst(ev.position, ev.isDoubleJump, player.profile.accentColor);
-        this.audio.play(ev.isDoubleJump ? 'double_jump' : 'jump');
-        break;
-      }
-      case 'wall_jump': {
-        const player = this.world.players[ev.playerId - 1]!;
-        this.particles.spawnJumpBurst(ev.position, true, player.profile.accentColor);
-        this.audio.play('double_jump');
-        break;
-      }
-      case 'ledge_grab': {
-        const player = this.world.players[ev.playerId - 1];
-        if (player) {
-          this.particles.spawnLandDust(ev.position, 220);
-        }
-        if (ev.trumpedPlayerId !== null) {
-          this.particles.spawnProjectileBurst(ev.position, '#ffd166', 10);
-          this.audio.play('ledge_trump');
-        } else {
-          this.audio.play('landing');
-        }
-        break;
-      }
-      case 'land':
-        if (ev.impactSpeed > 150) {
-          this.particles.spawnLandDust(ev.position, ev.impactSpeed);
-          this.audio.play('landing');
-        }
-        break;
-      case 'dodge': {
-        const player = this.world.players[ev.playerId - 1]!;
-        this.particles.spawnDodgeTrail(ev.position, player.profile.accentColor);
-        this.audio.play('dodge');
-        break;
-      }
-      case 'attack_started': {
-        const player = this.world.players[ev.playerId - 1]!;
-        const heavy = ev.attackId === 'ground_heavy' || ev.attackId === 'air_heavy';
-        this.particles.spawnSlashArc(ev.position, ev.facing, heavy, player.profile.accentColor);
-        if (ev.aerial) {
-          this.audio.play('attack_air');
-        } else {
-          this.audio.play(heavy ? 'attack_heavy' : 'attack_light');
-        }
-        break;
-      }
-      case 'hit_landed': {
-        const heavyHit = ev.launchSpeed >= 480;
-        this.particles.spawnHitSparks(ev.contactPoint, ev.launchSpeed);
-        this.screenShake.trigger(
-          heavyHit ? Math.min(14, ev.launchSpeed * 0.013) : 3.5,
-          heavyHit ? 10 : 5
-        );
-        this.audio.play('hitstop');
-        if (ev.attackId === 'projectile') {
-          this.audio.play('projectile_hit');
-        } else {
-          this.audio.play(heavyHit ? 'hit_heavy' : 'hit_light');
-        }
-        break;
-      }
-      case 'special_started': {
-        const player = this.world.players[ev.playerId - 1];
-        this.audio.play(ev.sfx);
-        if (player) {
-          this.particles.spawnProjectileBurst(
-            { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
-            player.profile.accentColor,
-            10
-          );
-          if (player.profile.special.behavior !== 'projectile') {
-            this.particles.spawnSlashArc(ev.position, ev.facing, true, player.profile.accentColor);
-            this.screenShake.trigger(3.5, 5);
-          }
-        }
-        break;
-      }
-      case 'projectile_spawned':
-        this.particles.spawnProjectileBurst(ev.position, ev.color, 6);
-        break;
-      case 'projectile_clashed':
-        this.particles.spawnProjectileBurst(ev.position, ev.color, 12);
-        this.audio.play('projectile_clash');
-        break;
-      case 'projectile_reflected':
-        this.particles.spawnReflectFlash(ev.position);
-        this.screenShake.trigger(4.5, 6);
-        this.audio.play('projectile_reflect');
-        break;
-      case 'projectile_expired':
-        this.particles.spawnProjectileBurst(ev.position, ev.color, 8);
-        break;
-      case 'ko':
-        this.particles.spawnKoExplosion(ev.position, ev.blastDirection);
-        this.screenShake.trigger(16, 16);
-        this.audio.play('ko_blast');
-        break;
-      case 'respawn':
-        this.audio.play('respawn');
-        break;
-      case 'match_ended':
-        this.audio.play('victory');
-        this.pushHudSnapshot(true);
-        break;
+    dispatchGameplayEventEffects(ev, this.world, this.particles, this.screenShake, this.audio);
+    if (ev.type === 'match_ended') {
+      this.pushHudSnapshot(true);
     }
   }
 
@@ -395,5 +474,19 @@ export class GameEngine {
     this.lastHudSignature = sig;
     this.ticksSinceHudPush = 0;
     this.onHudUpdate(this.getSnapshot());
+  }
+
+  private pushTrainingReadout(): void {
+    if (!this.onTrainingReadout) {
+      return;
+    }
+    this.onTrainingReadout(
+      buildTrainingFrameReadout(
+        this.world,
+        this.trainingConfig,
+        this.lastP1Mask,
+        this.lastDummyMask
+      )
+    );
   }
 }

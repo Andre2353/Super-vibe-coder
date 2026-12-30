@@ -1,4 +1,5 @@
 import { resolveArenaLedges } from '../../data/arenas/ArenaSchema';
+import { SeededRng } from '../core/SeededRng';
 import type { World } from '../core/World';
 import {
   decodeInputMask,
@@ -33,6 +34,8 @@ interface CpuSlotMemory {
   previousMask: number;
   cachedMoveMask: number;
   decisionCooldown: number;
+  seed: number;
+  rng: SeededRng;
 }
 
 const TUNING: Record<Exclude<CpuDifficulty, 'off'>, DifficultyTuning> = {
@@ -84,7 +87,7 @@ export class CpuController {
     slot: PlayerSlot,
     difficulty: CpuDifficulty
   ): PlayerInputFrame {
-    const mem = this.getSlotMemory(slot);
+    const mem = this.getSlotMemory(slot, world.seed);
     if (difficulty === 'off') {
       mem.previousMask = 0;
       return decodeInputMask(0, 0);
@@ -164,8 +167,8 @@ export class CpuController {
 
     // 5. ENEMY PROJECTILE REACTION — dodge, jump over, or Cavalheiro shield-reflect
     const projThreat = this.findIncomingEnemyProjectile(world, self);
-    if (projThreat && world.rng.next() < tune.reactionChance) {
-      return this.reactToProjectile(world, self, projThreat, tune, mem);
+    if (projThreat && mem.rng.next() < tune.reactionChance) {
+      return this.reactToProjectile(self, projThreat, tune, mem);
     }
 
     const target = this.selectTargetEnemy(world, self);
@@ -208,7 +211,7 @@ export class CpuController {
       mask |= allyBias > 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
     }
 
-    if (dy < -90 && self.physics.grounded && world.rng.next() < tune.reactionChance) {
+    if (dy < -90 && self.physics.grounded && mem.rng.next() < tune.reactionChance) {
       mask |= INPUT_BIT_UP;
     }
 
@@ -221,7 +224,7 @@ export class CpuController {
       hasProjectileSpecial &&
       absDx >= 115 &&
       absDx <= 540 &&
-      world.rng.next() < tune.specialChance
+      mem.rng.next() < tune.specialChance
     ) {
       mask &= ~(INPUT_BIT_LEFT | INPUT_BIT_RIGHT);
       mask |= dx >= 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
@@ -238,7 +241,7 @@ export class CpuController {
       absDx >= 75 &&
       absDx <= 230 &&
       absDy < 75 &&
-      world.rng.next() < tune.specialChance * 0.85
+      mem.rng.next() < tune.specialChance * 0.85
     ) {
       mask |= dx >= 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
       mask |= INPUT_BIT_SPECIAL;
@@ -300,9 +303,9 @@ export class CpuController {
 
     // Close-range melee combat
     if (absDx < 86 && absDy < 64) {
-      if (target.combat.damage >= 75 && world.rng.next() < tune.heavyChance) {
+      if (target.combat.damage >= 75 && mem.rng.next() < tune.heavyChance) {
         mask |= INPUT_BIT_HEAVY;
-      } else if (world.rng.next() < tune.reactionChance) {
+      } else if (mem.rng.next() < tune.reactionChance) {
         mask |= INPUT_BIT_QUICK;
       }
     }
@@ -413,7 +416,7 @@ export class CpuController {
       return null;
     }
 
-    if (world.rng.next() >= tune.ledgeTrumpChance) {
+    if (mem.rng.next() >= tune.ledgeTrumpChance) {
       return null;
     }
 
@@ -496,7 +499,6 @@ export class CpuController {
   }
 
   private reactToProjectile(
-    world: World,
     self: PlayerRuntime,
     proj: ProjectileRuntime,
     tune: DifficultyTuning,
@@ -511,7 +513,7 @@ export class CpuController {
       return faceBit | INPUT_BIT_SPECIAL;
     }
 
-    if (self.combat.dodgeCooldownTicks === 0 && world.rng.next() < tune.dodgeChance) {
+    if (self.combat.dodgeCooldownTicks === 0 && mem.rng.next() < tune.dodgeChance) {
       return INPUT_BIT_DODGE;
     }
 
@@ -522,10 +524,17 @@ export class CpuController {
     return 0;
   }
 
-  private getSlotMemory(slot: PlayerSlot): CpuSlotMemory {
+  private getSlotMemory(slot: PlayerSlot, worldSeed: number): CpuSlotMemory {
     let mem = this.memoryBySlot.get(slot);
-    if (!mem) {
-      mem = { previousMask: 0, cachedMoveMask: 0, decisionCooldown: 0 };
+    if (!mem || mem.seed !== worldSeed) {
+      const slotSeed = (worldSeed ^ Math.imul(slot, 0x9e3779b9)) >>> 0;
+      mem = {
+        previousMask: 0,
+        cachedMoveMask: 0,
+        decisionCooldown: 0,
+        seed: worldSeed,
+        rng: new SeededRng(slotSeed),
+      };
       this.memoryBySlot.set(slot, mem);
     }
     return mem;

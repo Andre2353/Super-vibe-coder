@@ -495,3 +495,51 @@
   margin-top: 24px;
   flex-wrap: wrap;
 }
+
+/* Training Lab + Compact Replay Drawer */
+.training-lab-drawer {
+  padding: 6px 16px;
+  background: #12101a;
+  border-bottom: 2px solid var(--border-iron);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 4;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.training-lab-drawer__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.training-lab-drawer__replays {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.training-lab-drawer__status {
+  color: var(--gold);
+  font-size: 0.7rem;
+  padding: 2px 6px;
+  background: var(--bg-charcoal);
+  border: 1px solid var(--border-iron);
+}
+
+.training-lab-drawer__readout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 4px 8px;
+  background: #0d0b14;
+  border: 1px solid var(--border-iron);
+  color: var(--text-parchment);
+  font-size: 0.7rem;
+}
