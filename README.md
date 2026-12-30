@@ -7,8 +7,8 @@ Jogo de luta em plataforma competitivo estilo *Smash Bros.* com **Pixel Art Atla
 ## Principais Recursos (Engine v3.1)
 
 - **19 Sprites Dedicados por Lutador (`2432×128`, manifest `v3.1.0`):**
-  - Pipeline híbrido offline em `scripts/extract-sprites.mjs` (`sharp`, nunca incluído no bundle da Vercel): **14/16 lutadores** já extraídos de pranchas reais **6×4** em `assets-src/sheets/` (`idle`, `run`, `dash_start`, `dash_pivot`, `jump_up`, `fall`, `fast_fall`, `wall_slide`, `ledge_hang`, `dodge`, `air_dodge`, `hitstun`, `tumble`, `landing_lag`, `attack`, `special_windup`, `special_active`, `ko`, `respawn`), com contorno `#120e1a` e alinhamento SSOT em `src/data/fighters/visualModels.ts` (`feetAnchor`, `weaponPivot`, `hurtboxRatio`, `hitboxSockets`).
-  - `mago` e `druida` usam temporariamente o fallback articulado de 19 poses (`multiPoseSheet: false`) aguardando o reset da cota de geração das pranchas.
+  - Pipeline híbrido offline em `scripts/extract-sprites.mjs` (`sharp`, nunca incluído no bundle da Vercel): **15/16 lutadores** já extraídos de pranchas reais **6×4** em `assets-src/sheets/` (`idle`, `run`, `dash_start`, `dash_pivot`, `jump_up`, `fall`, `fast_fall`, `wall_slide`, `ledge_hang`, `dodge`, `air_dodge`, `hitstun`, `tumble`, `landing_lag`, `attack`, `special_windup`, `special_active`, `ko`, `respawn`), com contorno `#120e1a` e alinhamento SSOT em `src/data/fighters/visualModels.ts` (`feetAnchor`, `weaponPivot`, `hurtboxRatio`, `hitboxSockets`).
+  - Apenas `druida` usa temporariamente o fallback articulado de 19 poses (`multiPoseSheet: false`) aguardando disponibilidade da API de geração (`HTTP 503`).
 - **Elenco Canônico 4×4 (16 Lutadores com Passivas Criativas & Cooldown Anti-Spam):**
   - **Linha 1:** **Samurai** (`Fluxo Iai` — *glass cannon* / vilão final: supremacia absoluta de velocidade/frame data `3/3/5` + `2f` landing lag + *dash-cancel*, peso leve `0.82` e IA `hard` evasiva em dano alto) | **Elfo** (`Vento Cortante`, buffado) | **Elfo Negro** (`Marca do Crepúsculo`) | **Assassino** (`Passo Fantasma`)
   - **Linha 2:** **Monge** (`Redireção de Chi`) | **Bárbaro** (`Fúria Incontrolável`) | **Ogro** (`Inércia Colossal`) | **Cavalheiro** (`Contra-Guarda Real`)
@@ -33,6 +33,7 @@ Jogo de luta em plataforma competitivo estilo *Smash Bros.* com **Pixel Art Atla
   - Knockback não-linear (`Dano %`, `Peso`, `BKB`, `KBG`, `DI`), **Hitstop Híbrido** (`2–6f` local por par; `8f` global exclusivo para KOs pesados) e verificação de determinismo por hash **FNV-1a 32-bit** (`computeWorldStateHash`).
 - **Multiplayer P2P / LAN (`/online` — Star Host-Authoritative):**
   - Chunk separado com *code-splitting* (`peerjs`), suporte `1v1` / `2v2` / `3v3` (2–6 slots), `RollbackManager` (reconciliação leve até `6f` sem duplicar hitstop/eventos), *input delay* adaptativo (`1–2f` em 1v1; `1–3f` em 3v3), watchdog de timeout do Host (`6s`) e limpeza determinística de listeners.
+- **Skins / Variantes Visuais & Juice (Lote A):** paletas/auras alternativas para os 16 lutadores (`src/data/fighters/skins.ts`) garantindo contraste em *mirror matches* 3v3 + variante visual **Samurai Vilão Final (`Eclipse Carmesim`)** na CPU `hard`, SFX procedurais de `ledge_trump`, `hazard_warning` e `powerup_pickup` com *volume ducking* em KOs pesados, e *zoom* dramático em *last-stock* no `Camera.ts`.
 - **Áudio Procedural (Web Audio API):** efeitos sonoros sintetizados em tempo real, zero MP3/WAV externos.
 
 ---

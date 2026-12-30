@@ -2761,7 +2761,7 @@
       "frameWidth": 128,
       "frameHeight": 128,
       "stateCount": 19,
-      "multiPoseSheet": false,
+      "multiPoseSheet": true,
       "uniquePoseCount": 19,
       "anchor": {
         "x": 0.5,
@@ -2775,10 +2775,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 38,
+            "top": 17,
+            "width": 134,
+            "height": 155
           }
         },
         "run": {
@@ -2788,10 +2788,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 32,
+            "top": 21,
+            "width": 162,
+            "height": 150
           }
         },
         "dash_start": {
@@ -2801,10 +2801,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 9,
+            "top": 31,
+            "width": 175,
+            "height": 140
           }
         },
         "dash_pivot": {
@@ -2814,10 +2814,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 23,
+            "top": 36,
+            "width": 156,
+            "height": 135
           }
         },
         "jump_up": {
@@ -2827,10 +2827,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 37,
+            "top": 7,
+            "width": 135,
+            "height": 161
           }
         },
         "fall": {
@@ -2840,10 +2840,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 27,
+            "top": 16,
+            "width": 137,
+            "height": 156
           }
         },
         "fast_fall": {
@@ -2853,10 +2853,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 32,
+            "top": 15,
+            "width": 144,
+            "height": 141
           }
         },
         "wall_slide": {
@@ -2866,10 +2866,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 26,
+            "top": 13,
+            "width": 134,
+            "height": 158
           }
         },
         "ledge_hang": {
@@ -2879,10 +2879,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 32,
+            "top": 13,
+            "width": 156,
+            "height": 163
           }
         },
         "dodge": {
@@ -2892,10 +2892,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 35,
+            "top": 58,
+            "width": 144,
+            "height": 107
           }
         },
         "air_dodge": {
@@ -2905,10 +2905,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 15,
+            "top": 12,
+            "width": 160,
+            "height": 158
           }
         },
         "hitstun": {
@@ -2918,10 +2918,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 34,
+            "top": 21,
+            "width": 137,
+            "height": 149
           }
         },
         "tumble": {
@@ -2931,10 +2931,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 35,
+            "top": 42,
+            "width": 148,
+            "height": 128
           }
         },
         "landing_lag": {
@@ -2944,10 +2944,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 25,
+            "top": 47,
+            "width": 164,
+            "height": 126
           }
         },
         "attack": {
@@ -2957,10 +2957,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 8,
+            "top": 22,
+            "width": 201,
+            "height": 152
           }
         },
         "special_windup": {
@@ -2970,10 +2970,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 21,
+            "top": 24,
+            "width": 173,
+            "height": 150
           }
         },
         "special_active": {
@@ -2983,10 +2983,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 7,
+            "top": 21,
+            "width": 205,
+            "height": 153
           }
         },
         "ko": {
@@ -2996,10 +2996,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 17,
+            "top": 23,
+            "width": 169,
+            "height": 141
           }
         },
         "respawn": {
@@ -3009,10 +3009,10 @@
           "width": 128,
           "height": 128,
           "sourceBBox": {
-            "left": 88,
-            "top": 8,
-            "width": 145,
-            "height": 169
+            "left": 41,
+            "top": 5,
+            "width": 127,
+            "height": 172
           }
         }
       }

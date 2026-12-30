@@ -199,7 +199,41 @@ export class AudioEngine {
         this.tone(now, 'sine', 540, 1180, 0.11, 0.26);
         this.tone(now + 0.03, 'triangle', 880, 1480, 0.12, 0.22);
         break;
+      case 'ledge_trump':
+        // Crisp metallic grapple snap + rising trump chord
+        this.noiseBurst(now, 0.08, 1800, 'bandpass', 0.24);
+        this.tone(now, 'triangle', 320, 640, 0.1, 0.22);
+        this.tone(now + 0.04, 'square', 520, 880, 0.09, 0.12);
+        break;
+      case 'hazard_warning':
+        // Short urgent low-mid telegraph pulse
+        this.tone(now, 'sawtooth', 220, 180, 0.11, 0.16);
+        this.tone(now + 0.13, 'sawtooth', 260, 210, 0.11, 0.16);
+        break;
+      case 'powerup_pickup':
+        // Bright crystalline arpeggio chime
+        this.tone(now, 'triangle', 587, 880, 0.09, 0.18);
+        this.tone(now + 0.06, 'triangle', 880, 1318, 0.11, 0.2);
+        this.tone(now + 0.12, 'sine', 1175, 1760, 0.14, 0.16);
+        break;
     }
+
+    if (event === 'ko_blast') {
+      this.duckMasterBrief(0.28);
+    }
+  }
+
+  /**
+   * Brief volume ducking after heavy KO blasts so overlapping 3v3 impacts stay clean.
+   */
+  public duckMasterBrief(durationSec = 0.25): void {
+    if (!this.masterGain || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const target = Math.max(0.05, this.masterVolume * 0.65);
+    this.masterGain.gain.cancelScheduledValues(now);
+    this.masterGain.gain.setValueAtTime(this.masterVolume, now);
+    this.masterGain.gain.linearRampToValueAtTime(target, now + 0.03);
+    this.masterGain.gain.linearRampToValueAtTime(this.masterVolume, now + durationSec);
   }
 
   private syncGains(): void {

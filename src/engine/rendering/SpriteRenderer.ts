@@ -1,3 +1,4 @@
+import { resolveFighterSkin } from '../../data/fighters/skins';
 import { getFighterVisualModel } from '../../data/fighters/visualModels';
 import manifestJson from '../../data/sprites-manifest.json';
 import type { FighterSpriteEntry, SpritesManifest } from '../../types/manifest';
@@ -61,7 +62,7 @@ export class SpriteRenderer {
     const entry = this.entries.get(player.characterId);
     const img = this.ensureImageLoaded(player.characterId);
     const pose = computeProceduralPose(player, worldTick, inHitstop);
-    void isDuplicateCharacter;
+    const activeSkin = resolveFighterSkin(player, isDuplicateCharacter);
 
     if (!entry || !img || !img.complete || img.naturalWidth === 0) {
       ctx.save();
@@ -95,6 +96,32 @@ export class SpriteRenderer {
         : player.physics.facing;
 
     // 1. Afterimages for dash_start, dash_pivot, dodge, air_dodge, fast_fall, tumble & Samurai Iai
+    if (activeSkin) {
+      ctx.save();
+      ctx.globalAlpha = activeSkin.isBossVariant
+        ? 0.24 + ((worldTick >> 2) % 2) * 0.1
+        : 0.2;
+      ctx.fillStyle = activeSkin.auraColor;
+      const hb = player.profile.hurtbox;
+      ctx.fillRect(
+        Math.round(interpolatedFeet.x - hb.width * 0.6),
+        Math.round(interpolatedFeet.y - hb.height - 6),
+        Math.round(hb.width * 1.2),
+        Math.round(hb.height + 6)
+      );
+      if (activeSkin.isBossVariant) {
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = activeSkin.rimColor;
+        ctx.fillRect(
+          Math.round(interpolatedFeet.x - 16),
+          Math.round(interpolatedFeet.y - hb.height - 10),
+          32,
+          3
+        );
+      }
+      ctx.restore();
+    }
+
     if (pose.afterimageCount > 0) {
       const vx = player.physics.velocity.x;
       const vy = player.physics.velocity.y;

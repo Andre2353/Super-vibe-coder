@@ -283,7 +283,12 @@ export class GameEngine {
         if (player) {
           this.particles.spawnLandDust(ev.position, 220);
         }
-        this.audio.play('landing');
+        if (ev.trumpedPlayerId !== null) {
+          this.particles.spawnProjectileBurst(ev.position, '#ffd166', 10);
+          this.audio.play('ledge_trump');
+        } else {
+          this.audio.play('landing');
+        }
         break;
       }
       case 'land':

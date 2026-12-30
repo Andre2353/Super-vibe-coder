@@ -91,7 +91,14 @@ export class CanvasRenderer {
         framingTargets.push({ x: feet.x, y: feet.y - 40 });
       }
     }
-    camera.updateFraming(framingTargets, world.arena);
+    const livingPlayers = world.players.filter(
+      (p) => !p.eliminated && p.currentAction !== 'ko'
+    );
+    const lastStockDrama =
+      livingPlayers.length === 2 &&
+      livingPlayers[0]!.combat.stocks === 1 &&
+      livingPlayers[1]!.combat.stocks === 1;
+    camera.updateFraming(framingTargets, world.arena, lastStockDrama);
 
     // 1. Low-res buffer screen-space sky & Bayer-dithered parallax backdrop
     bctx.setTransform(1, 0, 0, 1, 0, 0);

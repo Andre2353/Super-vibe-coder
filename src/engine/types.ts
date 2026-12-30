@@ -513,7 +513,10 @@ export type AudioEventType =
   | 'special_burst'
   | 'projectile_hit'
   | 'projectile_clash'
-  | 'projectile_reflect';
+  | 'projectile_reflect'
+  | 'ledge_trump'
+  | 'hazard_warning'
+  | 'powerup_pickup';
 
 export type GameplayEvent =
   | { type: 'match_started'; tick: number; arenaId: ArenaId }

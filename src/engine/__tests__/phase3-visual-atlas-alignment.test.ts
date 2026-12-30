@@ -101,7 +101,7 @@ describe('Phase 3 — 4x4 Reference Atlas, 128x128 Visual Model Alignment & Rost
       for (const stateName of EXPECTED_19_STATES) {
         expect(entry.states[stateName]).toBeDefined();
       }
-      if (model.id !== 'mago' && model.id !== 'druida') {
+      if (model.id !== 'druida') {
         expect(entry.multiPoseSheet, `${model.id} should use real 6x4 multi-pose sheet`).toBe(true);
       }
 

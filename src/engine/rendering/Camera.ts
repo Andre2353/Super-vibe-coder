@@ -49,7 +49,8 @@ export class Camera {
 
   public updateFraming(
     targets: readonly Vector2[],
-    arena: ArenaDefinition
+    arena: ArenaDefinition,
+    lastStockDrama = false
   ): void {
     if (targets.length === 0) {
       return;
@@ -84,9 +85,10 @@ export class Camera {
 
     const fitZoomX = this.viewportWidth / spanX;
     const fitZoomY = this.viewportHeight / spanY;
+    const dramaBoost = lastStockDrama ? 0.07 : 0;
     const desiredZoom = Math.min(
       maxZoom,
-      Math.max(minZoom, Math.min(fitZoomX, fitZoomY))
+      Math.max(minZoom, Math.min(fitZoomX, fitZoomY) + dramaBoost)
     );
 
     this.zoom += (desiredZoom - this.zoom) * ZOOM_SMOOTHING;
