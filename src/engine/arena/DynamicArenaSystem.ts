@@ -388,11 +388,19 @@ function stepBastilhaCollapseAndCounterweight(
       da.collapsedPlatformIds = ['bastilha_left', 'bastilha_right'];
     }
     da.activeTierIndex = 1;
-    // Slide grounded fighters along real tilted deck direction
+    // Immediately unground fighters standing on collapsed platforms and slide remaining grounded fighters
     const slopeAccel =
       Math.sin(da.counterweightAngleRad) * DYNAMIC_ARENA_CONFIG.COUNTERWEIGHT_SLIDE_ACCEL;
     for (const p of orderedPlayers) {
       if (p.eliminated || p.currentAction === 'ko' || !p.physics.grounded) continue;
+      if (
+        p.physics.groundedPlatformId !== null &&
+        da.collapsedPlatformIds.includes(p.physics.groundedPlatformId)
+      ) {
+        p.physics.grounded = false;
+        p.physics.groundedPlatformId = null;
+        continue;
+      }
       p.physics.velocity.x += slopeAccel * fixedDt;
     }
   } else {

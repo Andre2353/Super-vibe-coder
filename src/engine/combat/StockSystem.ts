@@ -31,7 +31,12 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
     if (player.currentAction === 'ko' || player.eliminated) {
       continue;
     }
-    if (isOutsideBlastZone(player.physics.position, bz)) {
+    const playerBz =
+      world.dynamicArena.enabled &&
+      !(world.arena.id === 'forja_vulcanica' && player.characterId === 'golem')
+        ? bz
+        : baseBz;
+    if (isOutsideBlastZone(player.physics.position, playerBz)) {
       eliminatedThisTick.push(player);
     }
   }
@@ -44,7 +49,12 @@ export function resolveBlastZonesAndMatchOutcome(world: World): void {
 
   for (const player of eliminatedThisTick) {
     const koPos = { x: player.physics.position.x, y: player.physics.position.y };
-    const blastDir = computeInwardBlastDirection(koPos, bz);
+    const playerBz =
+      world.dynamicArena.enabled &&
+      !(world.arena.id === 'forja_vulcanica' && player.characterId === 'golem')
+        ? bz
+        : baseBz;
+    const blastDir = computeInwardBlastDirection(koPos, playerBz);
 
     let killerId: PlayerSlot | null = null;
     if (player.lastHitById !== null && player.lastHitByTicksRemaining > 0) {

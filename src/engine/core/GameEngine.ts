@@ -218,6 +218,7 @@ export class GameEngine {
     }
     if (!this.trainingConfig.enabled && wasEnabled) {
       this.dummyPrevMask = 0;
+      this.debugEnabled = false;
     }
     this.pushHudSnapshot(true);
     this.pushTrainingReadout();

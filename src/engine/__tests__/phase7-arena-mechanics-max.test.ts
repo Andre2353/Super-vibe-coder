@@ -95,6 +95,22 @@ describe('Phase 7 — Maximized 6 Arenas & Global Mechanics', () => {
     elfo.lastHazardCause = 'lava';
     resolveBlastZonesAndMatchOutcome(world);
     expect(golem.stats.kos).toBe(1);
+
+    // Golem standing on forja_main below dynamicBlastBottomY MUST survive with 0% damage
+    const golemInitialStocks = golem.combat.stocks;
+    world.dynamicArena.lavaLevelY = 530;
+    world.dynamicArena.dynamicBlastBottomY = 548;
+    golem.physics.position = { x: 800, y: 640 };
+    golem.physics.grounded = true;
+    golem.combat.damage = 0;
+    resolveBlastZonesAndMatchOutcome(world);
+    expect(golem.combat.stocks).toBe(golemInitialStocks);
+    expect(golem.combat.damage).toBe(0);
+
+    // Golem still gets KO'd normally below the real arena blast zone (base bottom = 1180)
+    golem.physics.position.y = world.arena.blastZones.bottom + 20;
+    resolveBlastZonesAndMatchOutcome(world);
+    expect(golem.combat.stocks).toBe(golemInitialStocks - 1);
   });
 
   it('Bastilha Flutuante: applies damped weight/position torque strictly bounded to 0.42 rad', () => {

@@ -415,7 +415,7 @@ export class GameControls {
     this.pauseBtn.textContent = snapshot.phase === 'paused' ? 'Retomar' : 'Pausar';
     this.pauseBtn.disabled = snapshot.phase === 'finished';
     this.debugBtn.classList.toggle('arcade-btn--active', snapshot.debugEnabled);
-    if (this.arenaSelect.value !== snapshot.arenaId) {
+    if (this.arenaSelect.value !== 'random' && this.arenaSelect.value !== snapshot.arenaId) {
       this.arenaSelect.value = snapshot.arenaId;
     }
   }
