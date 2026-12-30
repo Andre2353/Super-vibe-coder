@@ -31,17 +31,25 @@ export class AudioEngine {
     }
 
     if (!this.ctx) {
-      this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.sfxGain = this.ctx.createGain();
-      this.sfxGain.connect(this.masterGain);
-      this.masterGain.connect(this.ctx.destination);
-      this.noiseBuffer = this.createNoiseBuffer(this.ctx);
-      this.syncGains();
+      try {
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.connect(this.masterGain);
+        this.masterGain.connect(this.ctx.destination);
+        this.noiseBuffer = this.createNoiseBuffer(this.ctx);
+        this.syncGains();
+      } catch {
+        this.ctx = null;
+        this.masterGain = null;
+        this.sfxGain = null;
+        this.noiseBuffer = null;
+        return;
+      }
     }
 
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
   }
 
@@ -86,7 +94,7 @@ export class AudioEngine {
   public destroy(): void {
     this.destroyed = true;
     if (this.ctx) {
-      void this.ctx.close();
+      void this.ctx.close().catch(() => {});
       this.ctx = null;
       this.masterGain = null;
       this.sfxGain = null;

@@ -577,6 +577,14 @@ export type GameplayEvent =
     }
   | { type: 'ko'; tick: number; playerId: PlayerSlot; stocksRemaining: number; position: Vector2; blastDirection: Vector2 }
   | { type: 'respawn'; tick: number; playerId: PlayerSlot; position: Vector2 }
+  | { type: 'hazard_warning'; tick: number; arenaId: ArenaId }
+  | {
+      type: 'powerup_pickup';
+      tick: number;
+      playerId: PlayerSlot;
+      kind: ArenaPowerUpId;
+      position: Vector2;
+    }
   | {
       type: 'match_ended';
       tick: number;

@@ -1,6 +1,7 @@
 import { ROSTER_IDS } from '../../data/roster';
 import { CpuController } from '../ai/CpuController';
 import { AudioEngine } from '../audio/AudioEngine';
+import { dispatchGameplayEventEffects } from '../effects/GameplayEventDispatcher';
 import { ParticleSystem } from '../effects/ParticleSystem';
 import { ScreenShake } from '../effects/ScreenShake';
 import {
@@ -304,104 +305,7 @@ export class OnlineGameEngine {
 
   private dispatchEvents(events: readonly GameplayEvent[]): void {
     for (const ev of events) {
-      switch (ev.type) {
-        case 'match_started':
-          this.audio.play('match_start');
-          break;
-        case 'jump': {
-          const p = this.world.players[ev.playerId - 1]!;
-          this.particles.spawnJumpBurst(ev.position, ev.isDoubleJump, p.profile.accentColor);
-          this.audio.play(ev.isDoubleJump ? 'double_jump' : 'jump');
-          break;
-        }
-        case 'wall_jump': {
-          const p = this.world.players[ev.playerId - 1];
-          if (p) {
-            this.particles.spawnJumpBurst(ev.position, true, p.profile.accentColor);
-          }
-          this.audio.play('double_jump');
-          break;
-        }
-        case 'ledge_grab': {
-          this.particles.spawnLandDust(ev.position, 220);
-          if (ev.trumpedPlayerId !== null) {
-            this.particles.spawnProjectileBurst(ev.position, '#ffd166', 10);
-            this.audio.play('ledge_trump');
-          } else {
-            this.audio.play('landing');
-          }
-          break;
-        }
-        case 'land':
-          if (ev.impactSpeed > 150) {
-            this.particles.spawnLandDust(ev.position, ev.impactSpeed);
-            this.audio.play('landing');
-          }
-          break;
-        case 'dodge': {
-          const p = this.world.players[ev.playerId - 1]!;
-          this.particles.spawnDodgeTrail(ev.position, p.profile.accentColor);
-          this.audio.play('dodge');
-          break;
-        }
-        case 'attack_started': {
-          const p = this.world.players[ev.playerId - 1]!;
-          const heavy = ev.attackId === 'ground_heavy' || ev.attackId === 'air_heavy';
-          this.particles.spawnSlashArc(ev.position, ev.facing, heavy, p.profile.accentColor);
-          this.audio.play(ev.aerial ? 'attack_air' : heavy ? 'attack_heavy' : 'attack_light');
-          break;
-        }
-        case 'special_started': {
-          const p = this.world.players[ev.playerId - 1];
-          this.audio.play(ev.sfx);
-          if (p) {
-            this.particles.spawnProjectileBurst(
-              { x: ev.position.x + ev.facing * 26, y: ev.position.y - 42 },
-              p.profile.accentColor,
-              10
-            );
-            if (p.profile.special.behavior !== 'projectile') {
-              this.particles.spawnSlashArc(ev.position, ev.facing, true, p.profile.accentColor);
-              this.screenShake.trigger(3.5, 5);
-            }
-          }
-          break;
-        }
-        case 'projectile_spawned':
-          this.particles.spawnProjectileBurst(ev.position, ev.color, 6);
-          break;
-        case 'projectile_clashed':
-          this.particles.spawnProjectileBurst(ev.position, ev.color, 12);
-          this.audio.play('projectile_clash');
-          break;
-        case 'projectile_reflected':
-          this.particles.spawnReflectFlash(ev.position);
-          this.screenShake.trigger(4.5, 6);
-          this.audio.play('projectile_reflect');
-          break;
-        case 'projectile_expired':
-          this.particles.spawnProjectileBurst(ev.position, ev.color, 8);
-          break;
-        case 'hit_landed': {
-          const heavy = ev.launchSpeed >= 480;
-          this.particles.spawnHitSparks(ev.contactPoint, ev.launchSpeed);
-          this.screenShake.trigger(heavy ? Math.min(14, ev.launchSpeed * 0.013) : 3.5, heavy ? 10 : 5);
-          this.audio.play('hitstop');
-          this.audio.play(ev.attackId === 'projectile' ? 'projectile_hit' : heavy ? 'hit_heavy' : 'hit_light');
-          break;
-        }
-        case 'ko':
-          this.particles.spawnKoExplosion(ev.position, ev.blastDirection);
-          this.screenShake.trigger(16, 16);
-          this.audio.play('ko_blast');
-          break;
-        case 'respawn':
-          this.audio.play('respawn');
-          break;
-        case 'match_ended':
-          this.audio.play('victory');
-          break;
-      }
+      dispatchGameplayEventEffects(ev, this.world, this.particles, this.screenShake, this.audio);
     }
   }
 

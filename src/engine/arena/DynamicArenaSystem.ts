@@ -210,6 +210,7 @@ export function stepDynamicArenaSystem(world: World, fixedDt: number): void {
   }
 
   // 2. Hostile arena-specific cyclic mechanics (zero auto-compensation)
+  const prevPhase = da.phase;
   switch (world.arena.id) {
     case 'bastilha_flutuante':
       stepBastilhaCollapseAndCounterweight(world, orderedPlayers, fixedDt);
@@ -229,6 +230,9 @@ export function stepDynamicArenaSystem(world: World, fixedDt: number): void {
     case 'relicario_das_mares':
       stepReliquaryOpposingCurrent(world, orderedPlayers, fixedDt);
       break;
+  }
+  if (prevPhase !== 'telegraph' && da.phase === 'telegraph') {
+    world.emitEvent({ type: 'hazard_warning', tick: world.tick, arenaId: world.arena.id });
   }
 
   // 3. Exclusive arena power-up spawn / pickup loop
@@ -587,6 +591,13 @@ function stepArenaPowerUp(
     );
     if (dist <= DYNAMIC_ARENA_CONFIG.POWERUP_PICKUP_RADIUS) {
       applyPowerUpPickup(p, pu.kind, da);
+      world.emitEvent({
+        type: 'powerup_pickup',
+        tick: world.tick,
+        playerId: p.id,
+        kind: pu.kind,
+        position: { x: pu.position.x, y: pu.position.y },
+      });
       da.powerUp = null;
       da.powerUpCooldownTicks = DYNAMIC_ARENA_CONFIG.POWERUP_SPAWN_COOLDOWN_TICKS;
       return;
