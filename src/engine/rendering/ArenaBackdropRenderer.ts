@@ -605,16 +605,21 @@ export function renderDynamicArenaLayer(
     if (!m.active) continue;
     const mx = Math.round(m.position.x);
     const my = Math.round(m.position.y);
+    const telegraphing = m.velocity.x === 0 && m.lifeTicks > 280;
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(mx - 16, my - 46, 32, 46);
     ctx.fillStyle = '#2d243b';
     ctx.fillRect(mx - 12, my - 42, 24, 38);
-    ctx.fillStyle = '#b48cff';
+    ctx.fillStyle = telegraphing ? '#ffe066' : '#b48cff';
     ctx.fillRect(mx - 6, my - 34, 12, 8);
     ctx.fillStyle = '#ff5548';
     ctx.fillRect(mx + m.facing * 2, my - 32, 4, 4);
-    ctx.fillStyle = '#dce6f2';
+    ctx.fillStyle = telegraphing ? '#ff5548' : '#dce6f2';
     ctx.fillRect(mx + m.facing * 12, my - 26, 16 * m.facing, 6);
+    if (telegraphing) {
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(mx - 4, my - 56, 8, 8);
+    }
   }
 
   // 7. Exclusive bobbing arena power-up

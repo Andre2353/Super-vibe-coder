@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CpuController } from '../ai/CpuController';
+import { getFighterProfile, ROSTER_LIST } from '../../data/roster';
+import { validateSamuraiSpeedSupremacy } from '../combat/PassiveSystem';
 import { ARENAS } from '../../data/arenas';
 import { DYNAMIC_ARENA_CONFIG, getActiveArenaPlatforms } from '../arena/DynamicArenaSystem';
 import { stepWorldTick } from '../core/GameState';
@@ -49,6 +52,12 @@ describe('Phase 5B — Hostile Dynamic Arenas, Random Mode & Full 3v3 Determinis
     expect(world.dynamicArena.lavaLevelY).toBeLessThan(DYNAMIC_ARENA_CONFIG.LAVA_TIER1_Y);
     expect(world.dynamicArena.dynamicBlastBottomY).toBeLessThan(initialBottom);
     expect(world.dynamicArena.activeTierIndex).toBeGreaterThanOrEqual(1);
+
+    // At peak lava escalation, >= 3 upper platforms MUST remain strictly above lavaLevelY
+    const safePlatforms = getActiveArenaPlatforms(world).filter(
+      (p) => p.y < world.dynamicArena.lavaLevelY
+    );
+    expect(safePlatforms.length).toBeGreaterThanOrEqual(3);
 
     // Any surviving/respawning fighter dropped below dynamicBlastBottomY loses a stock and respawns safely above lava
     const p1 = world.players[0]!;
@@ -163,5 +172,76 @@ describe('Phase 5B — Hostile Dynamic Arenas, Random Mode & Full 3v3 Determinis
     expect(world.dynamicArena.windVectorX).toBe(0);
     expect(world.dynamicArena.minions).toHaveLength(0);
     expect(world.dynamicArena.powerUp).toBeNull();
+  });
+
+  it('grants Golem thermal lava immunity (still KO at blast zones), mini knights telegraph & exit, and Samurai glass-cannon hard AI', () => {
+    // 1. Golem immune to thermal lava damage/pop while non-Golem takes lava damage
+    const forgeWorld = new World({
+      arenaId: 'forja_vulcanica',
+      dynamicArenas: true,
+      fighters: buildPresetFighterConfigs('1v1', 'golem', 'elfo', 'off'),
+    });
+    for (let t = 0; t < 260; t++) {
+      stepWorldTick(forgeWorld, [createEmptyInputFrame(), createEmptyInputFrame()]);
+    }
+    const [golem, elfo] = forgeWorld.players;
+    golem.combat.damage = 0;
+    elfo.combat.damage = 0;
+    golem.physics.position.y = forgeWorld.dynamicArena.lavaLevelY + 4;
+    golem.combat.invulnerabilityTicks = 0;
+    elfo.physics.position.y = forgeWorld.dynamicArena.lavaLevelY + 4;
+    elfo.combat.invulnerabilityTicks = 0;
+    stepWorldTick(forgeWorld, [createEmptyInputFrame(), createEmptyInputFrame()]);
+    expect(golem.combat.damage).toBe(0);
+    expect(elfo.combat.damage).toBe(DYNAMIC_ARENA_CONFIG.LAVA_DAMAGE);
+
+    // 2. Neutral mini knight telegraphs briefly then exits cleanly after landing anti-stall hit
+    const abyss = new World({
+      arenaId: 'ponte_do_abismo',
+      dynamicArenas: true,
+      fighters: buildPresetFighterConfigs('1v1', 'samurai', 'elfo', 'off'),
+    });
+    abyss.dynamicArena.phase = 'active';
+    abyss.dynamicArena.ticksSinceLastKo = DYNAMIC_ARENA_CONFIG.ABYSS_MINION_KO_THRESHOLD_TICKS;
+    abyss.dynamicArena.minions.push({
+      id: 99,
+      teamId: null,
+      position: { x: 600, y: 632 },
+      previousPosition: { x: 600, y: 632 },
+      velocity: { x: 0, y: 0 },
+      facing: 1,
+      attackCooldownTicks: 0,
+      lifeTicks: 200,
+      active: true,
+    });
+    abyss.players[0]!.physics.position = { x: 620, y: 632 };
+    abyss.players[0]!.combat.invulnerabilityTicks = 0;
+    stepWorldTick(abyss, [createEmptyInputFrame(), createEmptyInputFrame()]);
+    expect(abyss.players[0]!.combat.damage).toBe(DYNAMIC_ARENA_CONFIG.MINION_HIT_DAMAGE);
+    expect(abyss.dynamicArena.minions[0]!.lifeTicks).toBeLessThanOrEqual(
+      DYNAMIC_ARENA_CONFIG.MINION_POST_HIT_EXIT_TICKS
+    );
+
+    // 3. Samurai glass-cannon weight + supremacy + hard evasive AI at high damage
+    const samuraiProfile = getFighterProfile('samurai');
+    expect(samuraiProfile.weight).toBe(0.82);
+    expect(validateSamuraiSpeedSupremacy(ROSTER_LIST).valid).toBe(true);
+
+    const bossWorld = new World({
+      arenaId: 'ponte_do_abismo',
+      fighters: [
+        { slotId: 0, characterId: 'samurai', team: 'blue', controlType: 'cpu', cpuDifficulty: 'hard' },
+        { slotId: 1, characterId: 'cavalheiro', team: 'red', controlType: 'human', humanSlot: 1 },
+      ],
+    });
+    const [sam, knight] = bossWorld.players;
+    sam.combat.damage = 85;
+    sam.combat.dodgeCooldownTicks = 0;
+    sam.physics.position = { x: 700, y: 632 };
+    knight.physics.position = { x: 760, y: 632 };
+    knight.currentAction = 'attack';
+    const cpu = new CpuController();
+    const aiInput = cpu.computeInputFrame(bossWorld, 1, 'hard');
+    expect(aiInput.dodgePressed).toBe(true);
   });
 });

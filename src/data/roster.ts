@@ -69,7 +69,8 @@ const ROSTER_SEEDS: readonly FighterSeed[] = [
     id: 'samurai',
     name: 'Samurai',
     archetype: 'agile',
-    weight: 0.95,
+    // Glass-cannon profile: #1 speed & frame data, but lighter weight so knockback sends him flying
+    weight: 0.82,
     groundSpeed: 455,
     airSpeed: 390,
     gravity: 1680,

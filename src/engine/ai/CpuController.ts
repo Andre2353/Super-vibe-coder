@@ -245,6 +245,59 @@ export class CpuController {
       return mask;
     }
 
+    // Close-range & tactical reads: Samurai glass-cannon evasion, whiff punish & ledge trap
+    const targetAttacking =
+      target.currentAction === 'attack' || target.currentAction === 'special_active';
+    const targetVulnerable =
+      target.currentAction === 'landing_lag' ||
+      target.currentAction === 'special_windup' ||
+      (target.combat.activeAttack !== null &&
+        target.combat.activeAttack.tickInMove >=
+          target.profile.attacks[target.combat.activeAttack.attackId].startupTicks +
+            target.profile.attacks[target.combat.activeAttack.attackId].activeTicks);
+
+    // Final-boss Samurai evades sharply at high damage when threatened up close
+    if (
+      difficulty === 'hard' &&
+      self.characterId === 'samurai' &&
+      self.combat.damage >= 75 &&
+      targetAttacking &&
+      absDx < 110 &&
+      self.combat.dodgeCooldownTicks === 0
+    ) {
+      return (dx >= 0 ? INPUT_BIT_LEFT : INPUT_BIT_RIGHT) | INPUT_BIT_DODGE;
+    }
+
+    // Hard NPC ledge-trap pressure against hanging opponents
+    if (
+      difficulty === 'hard' &&
+      target.currentAction === 'ledge_hang' &&
+      self.physics.grounded &&
+      absDx < 165
+    ) {
+      mask |= dx >= 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
+      if (absDx < 96) {
+        mask |= specialReady ? INPUT_BIT_SPECIAL : INPUT_BIT_HEAVY;
+      }
+      return mask;
+    }
+
+    // Whiff-punish read on medium/hard
+    if (
+      (difficulty === 'medium' || difficulty === 'hard') &&
+      targetVulnerable &&
+      absDx < 130 &&
+      absDy < 72
+    ) {
+      mask |= dx >= 0 ? INPUT_BIT_RIGHT : INPUT_BIT_LEFT;
+      if (difficulty === 'hard' && specialReady && target.combat.damage >= 60) {
+        mask |= INPUT_BIT_SPECIAL;
+      } else {
+        mask |= target.combat.damage >= 65 ? INPUT_BIT_HEAVY : INPUT_BIT_QUICK;
+      }
+      return mask;
+    }
+
     // Close-range melee combat
     if (absDx < 86 && absDy < 64) {
       if (target.combat.damage >= 75 && world.rng.next() < tune.heavyChance) {

@@ -10,7 +10,7 @@ Jogo de luta em plataforma competitivo estilo *Smash Bros.* com **Pixel Art Atla
   - Pipeline híbrido offline em `scripts/extract-sprites.mjs` (`sharp`, nunca incluído no bundle da Vercel): **14/16 lutadores** já extraídos de pranchas reais **6×4** em `assets-src/sheets/` (`idle`, `run`, `dash_start`, `dash_pivot`, `jump_up`, `fall`, `fast_fall`, `wall_slide`, `ledge_hang`, `dodge`, `air_dodge`, `hitstun`, `tumble`, `landing_lag`, `attack`, `special_windup`, `special_active`, `ko`, `respawn`), com contorno `#120e1a` e alinhamento SSOT em `src/data/fighters/visualModels.ts` (`feetAnchor`, `weaponPivot`, `hurtboxRatio`, `hitboxSockets`).
   - `mago` e `druida` usam temporariamente o fallback articulado de 19 poses (`multiPoseSheet: false`) aguardando o reset da cota de geração das pranchas.
 - **Elenco Canônico 4×4 (16 Lutadores com Passivas Criativas & Cooldown Anti-Spam):**
-  - **Linha 1:** **Samurai** (`Fluxo Iai` — supremacia absoluta de velocidade/frame data `3/3/5` + `2f` landing lag + *dash-cancel*) | **Elfo** (`Vento Cortante`, buffado) | **Elfo Negro** (`Marca do Crepúsculo`) | **Assassino** (`Passo Fantasma`)
+  - **Linha 1:** **Samurai** (`Fluxo Iai` — *glass cannon* / vilão final: supremacia absoluta de velocidade/frame data `3/3/5` + `2f` landing lag + *dash-cancel*, peso leve `0.82` e IA `hard` evasiva em dano alto) | **Elfo** (`Vento Cortante`, buffado) | **Elfo Negro** (`Marca do Crepúsculo`) | **Assassino** (`Passo Fantasma`)
   - **Linha 2:** **Monge** (`Redireção de Chi`) | **Bárbaro** (`Fúria Incontrolável`) | **Ogro** (`Inércia Colossal`) | **Cavalheiro** (`Contra-Guarda Real`)
   - **Linha 3:** **Paladino** (`Égide Radiante`) | **Necromante** (`Colheita de Almas`) | **Mago** (`Ressonância de Orbe`) | **Cronomante** (`Eco Temporal` + `Fenda Temporal` — substitui o legado Arqueiro)
   - **Linha 4:** **Ladino** (`Emboscada de Abertura` — substitui Bruxo) | **Valkyrie** (`Vórtice Alado`) | **Druida** (`Raízes de Ancoragem`) | **Golem** (`Sobrecarga Sísmica` — substitui Demônio)
@@ -22,9 +22,9 @@ Jogo de luta em plataforma competitivo estilo *Smash Bros.* com **Pixel Art Atla
 | Arena | Hazard Dinâmico (ON) | Power-Up Exclusivo |
 | --- | --- | --- |
 | **Bastilha Flutuante** | *Colapso & Contrapeso* (queda cíclica das semi-sólidas laterais + inclinação real do deck) | **Estandarte de Vento** |
-| **Ponte do Abismo** | *Cortejo da Morte* (após `600t` sem KO, ondas de **mini cavaleirinhos neutros** `teamId: null` atacam todos) | **Âncora do Vazio** (`-22%` KB horizontal) |
+| **Ponte do Abismo** | *Cortejo da Morte* (após `600t` sem KO, mini cavaleirinhos neutros `teamId: null` com *telegraph* curto, ataque rápido anti-stall e saída limpa após impacto/tempo) | **Âncora do Vazio** (`-22%` KB horizontal) |
 | **Santuário das Ruínas** | *Pulso & Polaridade* (alternância semi-sólida ↔ sólida + inversão de polaridade de *knockback*) | **Relíquia Solar** (`-10%` cura + `+10%` KB) |
-| **Forja Vulcânica** | *Escalada de Lava* (ascensão contínua, *blast zone* inferior móvel e *respawn* apenas no patamar ativo) | **Núcleo de Escória** (`+14%` dano) |
+| **Forja Vulcânica** | *Escalada de Lava* (mantém sempre `≥ 3` plataformas ativas acima do magma; *blast zone* inferior móvel, *respawn* seguro e **Golem** imune ao dano térmico) | **Núcleo de Escória** (`+14%` dano) |
 | **Catedral do Eclipse** | *Janela de Contrapeso* (varredura cíclica do sino/pêndulo interrompendo *recovery*) | **Prisma do Criador** (reflexão + `-30t` CD) |
 | **Relicário das Marés** | *Corrente Invertida* (correntes opostas em duas faixas afetando corpos aéreos e projéteis) | **Pérola de Maré** (imunidade + pulo extra) |
 

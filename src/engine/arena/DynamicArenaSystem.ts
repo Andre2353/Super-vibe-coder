@@ -19,33 +19,41 @@ export const DYNAMIC_ARENA_CONFIG = {
   RECOVER_TICKS: 90,
   ABYSS_MINION_KO_THRESHOLD_TICKS: 600,
   ABYSS_MAX_MINIONS: 3,
-  MINION_LIFE_TICKS: 360,
-  MINION_MOVE_SPEED: 165,
-  MINION_HIT_RANGE: 42,
+  MINION_LIFE_TICKS: 300,
+  MINION_TELEGRAPH_TICKS: 18,
+  MINION_POST_HIT_EXIT_TICKS: 16,
+  MINION_MOVE_SPEED: 230,
+  MINION_HIT_RANGE: 48,
   MINION_HIT_DAMAGE: 7,
-  MINION_HIT_COOLDOWN_TICKS: 50,
-  MINION_KNOCKBACK_SPEED: 340,
+  MINION_HIT_COOLDOWN_TICKS: 36,
+  MINION_KNOCKBACK_SPEED: 350,
   LAVA_LOW_Y: 840,
   LAVA_TIER1_Y: 610,
-  LAVA_TIER2_Y: 460,
+  // Keeps all 3 upper platforms (y=505, y=505, y=365) strictly above peak lava
+  LAVA_TIER2_Y: 530,
   LAVA_RISE_SPEED_PER_TICK: 1.15,
   LAVA_BLAST_OFFSET_Y: 18,
   LAVA_DAMAGE: 8,
   LAVA_POP_VY: -520,
-  COUNTERWEIGHT_MAX_ANGLE_RAD: 0.24,
+  COUNTERWEIGHT_MAX_ANGLE_RAD: 0.42,
   COUNTERWEIGHT_OMEGA: 0.04,
-  COUNTERWEIGHT_SLIDE_ACCEL: 290,
-  WIND_BASE_X: 260,
-  WIND_BASE_Y: 42,
+  COUNTERWEIGHT_SLIDE_ACCEL: 740,
+  WIND_BASE_X: 520,
+  WIND_BASE_Y: 95,
   WIND_STRATA_SPLIT_Y: 480,
-  WIND_PROJ_FACTOR: 0.85,
+  WIND_PROJ_FACTOR: 1.35,
+  WIND_GROUNDED_FACTOR: 0.45,
   POWERUP_SPAWN_COOLDOWN_TICKS: 360,
   POWERUP_LIFE_TICKS: 420,
   POWERUP_PICKUP_RADIUS: 42,
   POWERUP_BUFF_DURATION_TICKS: 360,
   PENDULUM_BASE_X: 800,
-  PENDULUM_SWING_AMPLITUDE: 280,
-  PENDULUM_HIT_RADIUS: 46,
+  PENDULUM_SWING_AMPLITUDE: 340,
+  PENDULUM_HIT_RADIUS: 68,
+  PENDULUM_DAMAGE: 14,
+  PENDULUM_PUSH_VX: 780,
+  PENDULUM_PUSH_VY: -440,
+  PENDULUM_HITSTUN_TICKS: 22,
 } as const;
 
 export const ARENA_POWERUP_META: Readonly<
@@ -305,7 +313,7 @@ function stepAbyssMinions(
         previousPosition: { x: spawnX, y: 632 },
         velocity: { x: 0, y: 0 },
         facing: i === 0 ? 1 : -1,
-        attackCooldownTicks: 20,
+        attackCooldownTicks: DYNAMIC_ARENA_CONFIG.MINION_TELEGRAPH_TICKS,
         lifeTicks: DYNAMIC_ARENA_CONFIG.MINION_LIFE_TICKS,
         active: true,
       });
@@ -337,6 +345,14 @@ function stepAbyssMinions(
     if (nearest) {
       const dx = nearest.physics.position.x - m.position.x;
       m.facing = dx >= 0 ? 1 : -1;
+      // Hold stance briefly during short telegraph before charging
+      const isTelegraphing =
+        m.lifeTicks >
+        DYNAMIC_ARENA_CONFIG.MINION_LIFE_TICKS - DYNAMIC_ARENA_CONFIG.MINION_TELEGRAPH_TICKS;
+      if (isTelegraphing) {
+        m.velocity.x = 0;
+        continue;
+      }
       m.velocity.x = m.facing * DYNAMIC_ARENA_CONFIG.MINION_MOVE_SPEED;
       m.position.x = Math.max(360, Math.min(1240, m.position.x + m.velocity.x * fixedDt));
 
@@ -355,6 +371,8 @@ function stepAbyssMinions(
         nearest.combat.hitstunTicks = Math.max(nearest.combat.hitstunTicks, 12);
         nearest.combat.hurtFlashTicks = 6;
         m.attackCooldownTicks = DYNAMIC_ARENA_CONFIG.MINION_HIT_COOLDOWN_TICKS;
+        // Clean exit shortly after landing an anti-stall strike
+        m.lifeTicks = Math.min(m.lifeTicks, DYNAMIC_ARENA_CONFIG.MINION_POST_HIT_EXIT_TICKS);
       }
     }
   }
@@ -434,6 +452,8 @@ function stepForgeEscalatingLava(
   if (da.phase === 'active') {
     for (const p of orderedPlayers) {
       if (p.eliminated || p.currentAction === 'ko' || p.combat.invulnerabilityTicks > 0) continue;
+      // Golem is immune to thermal lava damage/pop (still KO'd normally at blast zones)
+      if (p.characterId === 'golem') continue;
       if (p.physics.position.y >= da.lavaLevelY && p.physics.position.y < da.dynamicBlastBottomY) {
         p.combat.damage = applyPercentageDamage(p.combat.damage, DYNAMIC_ARENA_CONFIG.LAVA_DAMAGE);
         p.physics.velocity.y = DYNAMIC_ARENA_CONFIG.LAVA_POP_VY;
@@ -466,11 +486,21 @@ function stepEclipsePendulum(
     const dist = Math.hypot(p.physics.position.x - da.pendulumX, p.physics.position.y - 36 - bellY);
     if (dist <= DYNAMIC_ARENA_CONFIG.PENDULUM_HIT_RADIUS) {
       const pushDir = Math.cos(world.tick * 0.038) >= 0 ? 1 : -1;
-      p.physics.velocity.x = pushDir * 410;
-      p.physics.velocity.y = Math.min(p.physics.velocity.y, -230);
+      const newDamage = applyPercentageDamage(
+        p.combat.damage,
+        DYNAMIC_ARENA_CONFIG.PENDULUM_DAMAGE
+      );
+      const damageBoost = 1 + newDamage * 0.006;
+      p.combat.damage = newDamage;
+      p.physics.velocity.x = pushDir * DYNAMIC_ARENA_CONFIG.PENDULUM_PUSH_VX * damageBoost;
+      p.physics.velocity.y = DYNAMIC_ARENA_CONFIG.PENDULUM_PUSH_VY * Math.min(1.4, damageBoost);
       p.physics.grounded = false;
-      p.combat.invulnerabilityTicks = 20;
-      p.combat.hitstunTicks = Math.max(p.combat.hitstunTicks, 11);
+      p.combat.hurtFlashTicks = 8;
+      p.combat.invulnerabilityTicks = 18;
+      p.combat.hitstunTicks = Math.max(
+        p.combat.hitstunTicks,
+        DYNAMIC_ARENA_CONFIG.PENDULUM_HITSTUN_TICKS
+      );
     }
   }
 }
@@ -499,11 +529,14 @@ function stepReliquaryOpposingCurrent(
 
   // Dual-band opposing hostile currents (upper vs lower strata) — zero drift compensation
   for (const p of orderedPlayers) {
-    if (p.eliminated || p.currentAction === 'ko' || p.physics.grounded) continue;
+    if (p.eliminated || p.currentAction === 'ko') continue;
     if (da.buffsBySlot[p.slotId]?.kind === 'tide_pearl') continue;
     const bandSign = p.physics.position.y < DYNAMIC_ARENA_CONFIG.WIND_STRATA_SPLIT_Y ? 1 : -1;
-    p.physics.velocity.x += da.windVectorX * bandSign * fixedDt;
-    p.physics.velocity.y += da.windVectorY * 0.25 * fixedDt;
+    const groundScale = p.physics.grounded ? DYNAMIC_ARENA_CONFIG.WIND_GROUNDED_FACTOR : 1;
+    p.physics.velocity.x += da.windVectorX * bandSign * groundScale * fixedDt;
+    if (!p.physics.grounded) {
+      p.physics.velocity.y += da.windVectorY * 0.35 * fixedDt;
+    }
   }
   for (const proj of world.projectiles) {
     if (!proj.active) continue;
